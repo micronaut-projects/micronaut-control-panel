@@ -8,7 +8,7 @@ pluginManagement {
 }
 
 plugins {
-    id("io.micronaut.build.shared.settings") version "8.1.5"
+    id("io.micronaut.build.shared.settings") version "8.2.3"
 }
 
 rootProject.name = "control-panel-parent"
