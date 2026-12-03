@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Finds the continuous testing process of the project and the latest state of its report.
@@ -109,8 +110,8 @@ final class ContinuousTestingStatusResolver {
     private final ContinuousTestingConfiguration configuration;
     private final Environment properties;
     private final BeanProvider<JsonMapper> jsonMapper;
-    private volatile @Nullable CachedState cached;
-    private volatile @Nullable CachedProbe lastProbe;
+    private final AtomicReference<@Nullable CachedState> cached = new AtomicReference<>();
+    private final AtomicReference<@Nullable CachedProbe> lastProbe = new AtomicReference<>();
 
     /**
      * @param configuration The panel's configuration
@@ -141,82 +142,113 @@ final class ContinuousTestingStatusResolver {
         String reported = state == null ? null : text(state, "project");
         String project = reported == null ? expectedProject : reported;
 
-        boolean running = false;
-        boolean mayBeRunning = false;
-        String liveUrl = null;
-        Long pid = state == null ? null : longValue(state, "pid");
-        Instant pidStartedAt = state == null ? null : instant(text(state, "pidStartedAt"));
-        Boolean processAlive = pid == null || pidStartedAt == null ? null : processAlive(pid, pidStartedAt);
-        if (processAlive != null) {
-            // the process of another project's report is not this project's
-            running = processAlive && sameProject(reported, expectedProject);
-            String configuredUrl = loopbackUrl(configuration.reportUrl());
-            String url = configuredUrl != null ? configuredUrl : bool(state, "live") ? loopbackUrl(text(state, "url")) : null;
-            if (running && url == null && bool(state, "live")) {
-                // a report served live that does not name its address: the default one, when it serves it
-                String fallback = reportUrl(state);
-                url = fallback != null && serves(fallback, expectedProject).project() == Served.THIS_PROJECT ? fallback : null;
-            }
-            if (running) {
-                liveUrl = url;
-            }
-        } else {
-            String url = reportUrl(state);
-            Probe probe = url == null ? Probe.NONE : serves(url, expectedProject);
-            if (probe.project() == Served.THIS_PROJECT) {
-                running = true;
-                liveUrl = url;
-                if (state == null) {
-                    state = probe.state();
-                }
-            } else if (probe.project() == Served.UNKNOWN_PROJECT || state != null && !bool(state, "live")) {
-                // a live report that does not name its project may be another project's, and a process whose
-                // LiveReload server could not start, or that runs without one, is only seen by its report: neither
-                // tells whether continuous testing of this project runs
-                mayBeRunning = true;
-            }
-        }
+        Liveness liveness = liveness(state, reported, expectedProject);
+        state = liveness.state();
+        boolean running = liveness.running();
 
         Path index = reportDirectory == null ? null : reportDirectory.resolve(INDEX_FILE);
         String reportFile = index != null && Files.isRegularFile(index) ? index.toAbsolutePath().normalize().toString() : null;
         List<ContinuousTestingStatus.Command> commands = commands(projectDirectory);
         if (state == null) {
-            return new ContinuousTestingStatus(running, mayBeRunning, liveUrl, reportFile, project, null, false, 0, null,
-                List.of(), List.of(), 0, null, commands);
+            return new ContinuousTestingStatus(running, liveness.mayBeRunning(), liveness.liveUrl(), reportFile, project,
+                null, false, 0, null, List.of(), List.of(), 0, null, commands);
         }
         List<ContinuousTestingStatus.Failure> failures = new ArrayList<>();
         int failureCount = failures(state, failures);
-        List<ContinuousTestingStatus.Run> history = new ArrayList<>();
-        JsonNode historyNode = array(state, "history");
-        if (historyNode != null) {
-            for (JsonNode run : historyNode.values()) {
-                if (history.size() == MAX_HISTORY) {
-                    break;
-                }
-                ContinuousTestingStatus.Run parsed = run(run);
-                if (parsed != null) {
-                    history.add(parsed);
-                }
-            }
-        }
         boolean runInProgress = running && object(state, "running") != null;
         Integer finished = intValue(state, "finished");
         return new ContinuousTestingStatus(
             running,
-            mayBeRunning,
-            liveUrl,
+            liveness.mayBeRunning(),
+            liveness.liveUrl(),
             reportFile,
             project,
             text(state, "generatedAt"),
             runInProgress,
             finished == null ? 0 : finished,
             run(object(state, "last")),
-            List.copyOf(history),
+            history(state),
             List.copyOf(failures),
             failureCount,
             compileFailure(object(state, "compileFailure")),
             commands
         );
+    }
+
+    /**
+     * Whether continuous testing of the project runs: by the process its report names, else by probing the live
+     * report.
+     *
+     * @param state The report in the report directory, when there is one
+     * @param reported The project the report names
+     * @param expectedProject The project the panel shows
+     * @return Whether it runs, and the report to show
+     */
+    private Liveness liveness(@Nullable JsonNode state, @Nullable String reported, @Nullable String expectedProject) {
+        Boolean processAlive = state == null ? null : reportedProcessAlive(state);
+        if (state != null && processAlive != null) {
+            // the process of another project's report is not this project's
+            boolean running = processAlive && sameProject(reported, expectedProject);
+            return new Liveness(running, false, running ? processReportUrl(state, expectedProject) : null, state);
+        }
+        String url = reportUrl(state);
+        Probe probe = url == null ? Probe.NONE : serves(url, expectedProject);
+        if (probe.project() == Served.THIS_PROJECT) {
+            return new Liveness(true, false, url, state == null ? probe.state() : state);
+        }
+        // a live report that does not name its project may be another project's, and a process whose LiveReload
+        // server could not start, or that runs without one, is only seen by its report: neither tells whether
+        // continuous testing of this project runs
+        boolean mayBeRunning = probe.project() == Served.UNKNOWN_PROJECT || state != null && !bool(state, "live");
+        return new Liveness(false, mayBeRunning, null, state);
+    }
+
+    /**
+     * The address of the live report of a running process that a report names.
+     *
+     * @param state The report
+     * @param expectedProject The project the panel shows
+     * @return The address, or null when the report is not served live
+     */
+    private @Nullable String processReportUrl(JsonNode state, @Nullable String expectedProject) {
+        String configuredUrl = loopbackUrl(configuration.reportUrl());
+        if (configuredUrl != null) {
+            return configuredUrl;
+        }
+        if (!bool(state, "live")) {
+            return null;
+        }
+        String named = loopbackUrl(text(state, "url"));
+        if (named != null) {
+            return named;
+        }
+        // a report served live that does not name its address: the default one, when it serves it
+        String fallback = reportUrl(state);
+        return fallback != null && serves(fallback, expectedProject).project() == Served.THIS_PROJECT ? fallback : null;
+    }
+
+    private static @Nullable Boolean reportedProcessAlive(JsonNode state) {
+        Long pid = longValue(state, "pid");
+        Instant pidStartedAt = instant(text(state, "pidStartedAt"));
+        return pid == null || pidStartedAt == null ? null : processAlive(pid, pidStartedAt);
+    }
+
+    private static List<ContinuousTestingStatus.Run> history(JsonNode state) {
+        JsonNode historyNode = array(state, "history");
+        if (historyNode == null) {
+            return List.of();
+        }
+        List<ContinuousTestingStatus.Run> history = new ArrayList<>();
+        for (JsonNode run : historyNode.values()) {
+            if (history.size() == MAX_HISTORY) {
+                break;
+            }
+            ContinuousTestingStatus.Run parsed = run(run);
+            if (parsed != null) {
+                history.add(parsed);
+            }
+        }
+        return List.copyOf(history);
     }
 
     /**
@@ -292,12 +324,12 @@ final class ContinuousTestingStatusResolver {
      */
     Probe serves(String url, @Nullable String project) {
         long now = System.nanoTime();
-        CachedProbe last = lastProbe;
+        CachedProbe last = lastProbe.get();
         if (last != null && last.url.equals(url) && Objects.equals(last.project, project) && now - last.probedAt < PROBE_TTL_NANOS) {
             return last.probe;
         }
         Probe probe = probe(url, project);
-        lastProbe = new CachedProbe(url, project, probe, now);
+        lastProbe.set(new CachedProbe(url, project, probe, now));
         return probe;
     }
 
@@ -331,7 +363,7 @@ final class ContinuousTestingStatusResolver {
         long size = attributes.size();
         // the report replaces state.json with a move: a new file, whose key changes where the file system has keys
         Object key = attributes.fileKey();
-        CachedState current = cached;
+        CachedState current = cached.get();
         if (current != null && current.file.equals(stateFile) && current.modified.equals(modified) && current.size == size
             && key != null && key.equals(current.key)) {
             return current.state;
@@ -349,7 +381,7 @@ final class ContinuousTestingStatusResolver {
             return null;
         }
         if (state != null) {
-            cached = new CachedState(stateFile, key, modified, size, state);
+            cached.set(new CachedState(stateFile, key, modified, size, state));
         }
         return state;
     }
@@ -432,26 +464,31 @@ final class ContinuousTestingStatusResolver {
         int count = 0;
         int max = Math.max(0, configuration.maxFailures());
         for (JsonNode testClass : classes.values()) {
-            String className = text(testClass, "name");
             JsonNode tests = array(testClass, "tests");
-            if (tests == null) {
+            if (tests != null) {
+                count += classFailures(text(testClass, "name"), tests, failures, max);
+            }
+        }
+        return count;
+    }
+
+    private static int classFailures(@Nullable String className, JsonNode tests,
+                                     List<ContinuousTestingStatus.Failure> failures, int max) {
+        int count = 0;
+        for (JsonNode test : tests.values()) {
+            String status = text(test, "status");
+            if (!FAILED.equals(status) && !ERRORED.equals(status)) {
                 continue;
             }
-            for (JsonNode test : tests.values()) {
-                String status = text(test, "status");
-                if (!FAILED.equals(status) && !ERRORED.equals(status)) {
-                    continue;
-                }
-                count++;
-                if (failures.size() < max) {
-                    String displayName = text(test, "displayName");
-                    failures.add(new ContinuousTestingStatus.Failure(
-                        className == null ? "" : className,
-                        displayName == null ? String.valueOf(text(test, "name")) : displayName,
-                        status,
-                        firstLine(text(test, "message"))
-                    ));
-                }
+            count++;
+            if (failures.size() < max) {
+                String displayName = text(test, "displayName");
+                failures.add(new ContinuousTestingStatus.Failure(
+                    className == null ? "" : className,
+                    displayName == null ? String.valueOf(text(test, "name")) : displayName,
+                    status,
+                    firstLine(text(test, "message"))
+                ));
             }
         }
         return count;
@@ -464,8 +501,8 @@ final class ContinuousTestingStatusResolver {
         Long duration = longValue(run, "durationMillis");
         return new ContinuousTestingStatus.Run(
             intOrZero(run, "passed"),
-            intOrZero(run, "failed"),
-            intOrZero(run, "errored"),
+            intOrZero(run, FAILED),
+            intOrZero(run, ERRORED),
             intOrZero(run, "skipped"),
             duration == null ? 0 : duration,
             text(run, "selection"),
@@ -641,6 +678,17 @@ final class ContinuousTestingStatusResolver {
      * @param probedAt When, from {@link System#nanoTime()}
      */
     private record CachedProbe(String url, @Nullable String project, Probe probe, long probedAt) {
+    }
+
+    /**
+     * Whether continuous testing of the project runs, as far as the panel can tell.
+     *
+     * @param running Whether it runs
+     * @param mayBeRunning Whether a report exists, but the panel cannot confirm a live process
+     * @param liveUrl The address of the live report, when it runs and is served
+     * @param state The report to show: the one in the report directory, else the one the live report serves
+     */
+    private record Liveness(boolean running, boolean mayBeRunning, @Nullable String liveUrl, @Nullable JsonNode state) {
     }
 
     /**
