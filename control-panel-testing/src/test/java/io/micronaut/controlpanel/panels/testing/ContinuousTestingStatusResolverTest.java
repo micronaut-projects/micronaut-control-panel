@@ -249,6 +249,43 @@ class ContinuousTestingStatusResolverTest {
     }
 
     @Test
+    void aNewerRunAtTheAddressTheReportOfAProcessThatExitedNamesDespiteAConfiguredAddress() throws IOException, InterruptedException {
+        int port = serve("/reports/tests/state.json", incompleteState(project.getFileName().toString()));
+        writeReport(project.resolve("build/reports/tests/mnTest"), failingState("\"pid\":" + exitedPid() + ",\"pidStartedAt\":\""
+            + Instant.now() + "\",\"url\":\"http://localhost:" + port + "/reports/tests/\","));
+
+        ContinuousTestingStatus status = resolver(Map.of(ContinuousTestingConfiguration.PREFIX + ".report-url",
+            "http://localhost:" + freePort() + "/tests/")).resolve();
+
+        assertTrue(status.running());
+        assertEquals("http://localhost:" + port + "/reports/tests/", status.reportUrl());
+    }
+
+    @Test
+    void aServedReportOfTheProcessThatExitedIsNotANewerRun() throws IOException, InterruptedException {
+        String stale = failingState("\"pid\":" + exitedPid() + ",\"pidStartedAt\":\"" + Instant.now() + "\",");
+        writeReport(project.resolve("build/reports/tests/mnTest"), stale);
+        int port = serve("/tests/state.json", stale);
+
+        ContinuousTestingStatus status = resolver(Map.of(ContinuousTestingConfiguration.PREFIX + ".live-reload-port", port)).resolve();
+
+        assertFalse(status.running());
+        assertNull(status.reportUrl());
+    }
+
+    @Test
+    void aServedReportWrittenBeforeTheReportOfAProcessThatExitedIsNotANewerRun() throws IOException, InterruptedException {
+        writeReport(project.resolve("build/reports/tests/mnTest"), failingState("\"pid\":" + exitedPid() + ",\"pidStartedAt\":\"" + Instant.now() + "\","));
+        int port = serve("/tests/state.json", incompleteState(project.getFileName().toString())
+            .replace("2026-10-11T10:05:05Z", "2026-10-11T09:00:00Z"));
+
+        ContinuousTestingStatus status = resolver(Map.of(ContinuousTestingConfiguration.PREFIX + ".live-reload-port", port)).resolve();
+
+        assertFalse(status.running());
+        assertEquals(2, status.failureCount());
+    }
+
+    @Test
     void theRunOfAnotherProjectDoesNotRunForTheReportOfAProcessThatExited() throws IOException, InterruptedException {
         writeReport(project.resolve("build/reports/tests/mnTest"), failingState("\"pid\":" + exitedPid() + ",\"pidStartedAt\":\"" + Instant.now() + "\","));
         int port = serve("/tests/state.json", incompleteState("another-project"));

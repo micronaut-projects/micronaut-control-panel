@@ -198,8 +198,9 @@ final class ContinuousTestingStatusResolver {
             // the process of the report exited: a newer run, which writes its report elsewhere, may serve it live
             for (String url : liveReportUrls(state)) {
                 Probe probe = serves(url, expectedProject);
-                if (probe.project() == Served.THIS_PROJECT) {
-                    return new Liveness(true, false, url, probe.state());
+                JsonNode served = probe.state();
+                if (probe.project() == Served.THIS_PROJECT && served != null && newerRun(served, state)) {
+                    return new Liveness(true, false, url, served);
                 }
             }
             return new Liveness(false, false, null, state);
@@ -249,7 +250,7 @@ final class ContinuousTestingStatusResolver {
      */
     private List<String> liveReportUrls(JsonNode state) {
         Set<String> urls = new LinkedHashSet<>();
-        String named = reportUrl(state);
+        String named = loopbackUrl(text(state, "url"));
         if (named != null) {
             urls.add(named);
         }
@@ -258,6 +259,23 @@ final class ContinuousTestingStatusResolver {
             urls.add(standard);
         }
         return List.copyOf(urls);
+    }
+
+    /**
+     * Whether a served report is that of a run newer than the one of a report whose process exited: not one whose
+     * process exited too, nor one written before it.
+     *
+     * @param served The served report
+     * @param exited The report of the process that exited
+     * @return Whether the served report is of a newer run
+     */
+    private static boolean newerRun(JsonNode served, JsonNode exited) {
+        if (Boolean.FALSE.equals(reportedProcessAlive(served))) {
+            return false;
+        }
+        Instant servedAt = instant(text(served, "generatedAt"));
+        Instant exitedAt = instant(text(exited, "generatedAt"));
+        return servedAt == null || exitedAt == null || !servedAt.isBefore(exitedAt);
     }
 
     private static @Nullable Boolean reportedProcessAlive(JsonNode state) {
