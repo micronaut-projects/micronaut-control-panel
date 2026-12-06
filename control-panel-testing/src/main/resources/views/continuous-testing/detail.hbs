@@ -1,7 +1,7 @@
 {{#with controlPanel.body }}
     <div class="cp-dashboard-stack cp-continuous-testing-detail">
         {{#if running}}
-            <div class="card {{#if compileFailure}}card-danger{{else}}{{#if failureCount}}card-danger{{else}}card-success{{/if}}{{/if}}">
+            <div class="card {{#if compileFailed}}card-danger{{else}}{{#if failureCount}}card-danger{{else}}{{#if lastRunComplete}}card-success{{else}}card-warning{{/if}}{{/if}}{{/if}}">
                 <div class="card-header">
                     <h3 class="card-title">Continuous testing is running</h3>
                 </div>
@@ -60,15 +60,19 @@
             </div>
         {{/if}}
 
-        {{#if compileFailure}}
+        {{#if compileFailed}}
             <div class="card card-danger">
                 <div class="card-header">
                     <h3 class="card-title">The last change does not compile</h3>
                 </div>
                 <div class="card-body">
                     <p class="card-text">No test runs until it compiles again: the results below are those of the last change that compiled.</p>
-                    <pre><code>{{#each compileFailure as |diagnostic|}}{{ diagnostic }}
+                    {{#if compileFailure}}
+                        <pre><code>{{#each compileFailure as |diagnostic|}}{{ diagnostic }}
 {{/each}}</code></pre>
+                    {{else}}
+                        <p class="card-text">The compiler gave no diagnostics: the output of continuous testing tells why it failed.</p>
+                    {{/if}}
                 </div>
             </div>
         {{/if}}
@@ -92,7 +96,11 @@
                                             {{#if cancelled}}
                                                 <span class="badge badge-outline">cancelled</span>
                                             {{else}}
-                                                <span class="badge badge-primary">passed</span>
+                                                {{#if complete}}
+                                                    <span class="badge badge-primary">passed</span>
+                                                {{else}}
+                                                    <span class="badge badge-outline">incomplete</span>
+                                                {{/if}}
                                             {{/if}}
                                         {{/if}}
                                     </td>

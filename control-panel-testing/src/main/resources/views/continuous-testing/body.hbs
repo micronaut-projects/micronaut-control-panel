@@ -28,7 +28,7 @@
     <div class="cp-data-table-container cp-vertical-table">
         <table class="table cp-data-table-table">
             <tbody>
-            {{#if compileFailure}}
+            {{#if compileFailed}}
                 <tr>
                     <th scope="row">Compilation</th>
                     <td><span class="badge badge-destructive">does not compile</span></td>
@@ -45,7 +45,7 @@
                             <span class="badge badge-primary">{{ passed }} passed</span>
                         {{/if}}
                         {{#if skipped}}<span class="badge badge-outline">{{ skipped }} skipped</span>{{/if}}
-                        {{#if cancelled}}<span class="badge badge-outline">cancelled</span>{{/if}}
+                        {{#if cancelled}}<span class="badge badge-outline">cancelled</span>{{else}}{{#unless complete}}<span class="badge badge-outline">incomplete</span>{{/unless}}{{/if}}
                     </td>
                 </tr>
             {{/with}}

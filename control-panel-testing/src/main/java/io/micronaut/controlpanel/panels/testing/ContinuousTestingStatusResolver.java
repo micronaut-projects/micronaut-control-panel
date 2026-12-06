@@ -40,10 +40,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -57,7 +59,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * <p>The resolver reads {@code state.json} from the report directory: the one configured, the one
  * {@code micronaut.dev.test.html-report} names, or the first of the directories the build plugins use that holds a
  * report. The process runs when the report names a live process, by its id, {@code pid}, and the instant it started,
- * {@code pidStartedAt}, or else when its LiveReload server serves the report of the project.</p>
+ * {@code pidStartedAt}, or else when its LiveReload server serves the report of the project. Once the process a report
+ * names has exited, a newer run of the project may serve its report live: the resolver then shows that report.</p>
  *
  * <p>An implementation detail of the panel, which follows the report of the development runtime as it evolves.</p>
  *
@@ -111,7 +114,7 @@ final class ContinuousTestingStatusResolver {
     private final Environment properties;
     private final BeanProvider<JsonMapper> jsonMapper;
     private final AtomicReference<@Nullable CachedState> cached = new AtomicReference<>();
-    private final AtomicReference<@Nullable CachedProbe> lastProbe = new AtomicReference<>();
+    private final Map<ProbeKey, CachedProbe> probes = new ConcurrentHashMap<>();
 
     /**
      * @param configuration The panel's configuration
@@ -186,15 +189,26 @@ final class ContinuousTestingStatusResolver {
      */
     private Liveness liveness(@Nullable JsonNode state, @Nullable String reported, @Nullable String expectedProject) {
         Boolean processAlive = state == null ? null : reportedProcessAlive(state);
-        if (state != null && processAlive != null) {
+        if (state != null && Boolean.TRUE.equals(processAlive)) {
             // the process of another project's report is not this project's
-            boolean running = processAlive && sameProject(reported, expectedProject);
+            boolean running = sameProject(reported, expectedProject);
             return new Liveness(running, false, running ? processReportUrl(state, expectedProject) : null, state);
+        }
+        if (state != null && processAlive != null) {
+            // the process of the report exited: a newer run, which writes its report elsewhere, may serve it live
+            for (String url : liveReportUrls(state)) {
+                Probe probe = serves(url, expectedProject);
+                if (probe.project() == Served.THIS_PROJECT) {
+                    return new Liveness(true, false, url, probe.state());
+                }
+            }
+            return new Liveness(false, false, null, state);
         }
         String url = reportUrl(state);
         Probe probe = url == null ? Probe.NONE : serves(url, expectedProject);
         if (probe.project() == Served.THIS_PROJECT) {
-            return new Liveness(true, false, url, state == null ? probe.state() : state);
+            // the report the live process serves is current, a report in the report directory may not be
+            return new Liveness(true, false, url, probe.state());
         }
         // a live report that does not name its project may be another project's, and a process whose LiveReload
         // server could not start, or that runs without one, is only seen by its report: neither tells whether
@@ -225,6 +239,25 @@ final class ContinuousTestingStatusResolver {
         // a report served live that does not name its address: the default one, when it serves it
         String fallback = reportUrl(state);
         return fallback != null && serves(fallback, expectedProject).project() == Served.THIS_PROJECT ? fallback : null;
+    }
+
+    /**
+     * The addresses a newer run may serve its report at: the one the report names, and the configured or default one.
+     *
+     * @param state The report of a process that exited
+     * @return The loopback addresses, without duplicates
+     */
+    private List<String> liveReportUrls(JsonNode state) {
+        Set<String> urls = new LinkedHashSet<>();
+        String named = reportUrl(state);
+        if (named != null) {
+            urls.add(named);
+        }
+        String standard = reportUrl(null);
+        if (standard != null) {
+            urls.add(standard);
+        }
+        return List.copyOf(urls);
     }
 
     private static @Nullable Boolean reportedProcessAlive(JsonNode state) {
@@ -324,12 +357,15 @@ final class ContinuousTestingStatusResolver {
      */
     Probe serves(String url, @Nullable String project) {
         long now = System.nanoTime();
-        CachedProbe last = lastProbe.get();
-        if (last != null && last.url.equals(url) && Objects.equals(last.project, project) && now - last.probedAt < PROBE_TTL_NANOS) {
+        ProbeKey key = new ProbeKey(url, project);
+        CachedProbe last = probes.get(key);
+        if (last != null && now - last.probedAt < PROBE_TTL_NANOS) {
             return last.probe;
         }
         Probe probe = probe(url, project);
-        lastProbe.set(new CachedProbe(url, project, probe, now));
+        // a panel probes one or two addresses: forget those it no longer probes
+        probes.values().removeIf(cachedProbe -> now - cachedProbe.probedAt >= PROBE_TTL_NANOS);
+        probes.put(key, new CachedProbe(probe, now));
         return probe;
     }
 
@@ -507,7 +543,9 @@ final class ContinuousTestingStatusResolver {
             duration == null ? 0 : duration,
             text(run, "selection"),
             text(run, "startedAt"),
-            bool(run, "cancelled")
+            bool(run, "cancelled"),
+            // a report written before runs told whether they ran every selected test is taken to tell of complete runs
+            !isFalse(run, "complete")
         );
     }
 
@@ -647,6 +685,11 @@ final class ContinuousTestingStatusResolver {
         return value != null && value.isBoolean() && value.getBooleanValue();
     }
 
+    private static boolean isFalse(JsonNode node, String name) {
+        JsonNode value = field(node, name);
+        return value != null && value.isBoolean() && !value.getBooleanValue();
+    }
+
     private static @Nullable JsonNode array(JsonNode node, String name) {
         JsonNode value = field(node, name);
         return value != null && value.isArray() ? value : null;
@@ -670,14 +713,21 @@ final class ContinuousTestingStatusResolver {
     }
 
     /**
-     * The answer of the last probe, and when: a page renders the panel's badge and body together.
+     * An address probed for the report of a project.
      *
      * @param url The address of the report
      * @param project The project the report had to belong to
+     */
+    private record ProbeKey(String url, @Nullable String project) {
+    }
+
+    /**
+     * The answer of a recent probe, and when: a page renders the panel's badge and body together.
+     *
      * @param probe What the address served
      * @param probedAt When, from {@link System#nanoTime()}
      */
-    private record CachedProbe(String url, @Nullable String project, Probe probe, long probedAt) {
+    private record CachedProbe(Probe probe, long probedAt) {
     }
 
     /**

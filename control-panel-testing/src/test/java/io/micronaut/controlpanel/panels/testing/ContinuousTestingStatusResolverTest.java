@@ -30,6 +30,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -155,6 +156,45 @@ class ContinuousTestingStatusResolverTest {
     }
 
     @Test
+    void aCompileFailureWithoutDiagnosticsIsACompileFailure() throws IOException {
+        writeReport(project.resolve("build/reports/tests/mnTest"), failingState("").replace("\"compileFailure\":null",
+            "\"compileFailure\":{\"kind\":\"java\",\"at\":\"2026-10-11T10:00:04Z\",\"diagnostics\":[]}"));
+
+        ContinuousTestingStatus status = resolver(Map.of()).resolve();
+
+        assertTrue(status.compileFailed());
+        assertEquals(List.of(), status.compileFailure());
+        assertEquals("Does not compile", status.badge());
+    }
+
+    @Test
+    void aRunThatStoppedBeforeRunningEveryTestIsNotPassing() throws IOException {
+        writeReport(project.resolve("build/reports/tests/mnTest"), incompleteState(project.getFileName().toString()));
+
+        ContinuousTestingStatus status = resolver(Map.of()).resolve();
+
+        assertNotNull(status.lastRun());
+        assertFalse(status.lastRun().complete());
+        assertFalse(status.lastRun().successful());
+        assertFalse(status.lastRunComplete());
+        assertEquals("Incomplete", status.badge());
+    }
+
+    @Test
+    void aRunOfAReportThatDoesNotTellWhetherItCompletedIsComplete() throws IOException {
+        writeReport(project.resolve("build/reports/tests/mnTest"), incompleteState(project.getFileName().toString())
+            .replace("\"complete\":false,", ""));
+
+        ContinuousTestingStatus status = resolver(Map.of()).resolve();
+
+        assertNotNull(status.lastRun());
+        assertTrue(status.lastRun().complete());
+        assertTrue(status.lastRun().successful());
+        assertTrue(status.lastRunComplete());
+        assertEquals("Passing", status.badge());
+    }
+
+    @Test
     void theReportOfALiveProcessThatNamesItsPidAndUrl() throws IOException {
         ProcessHandle current = ProcessHandle.current();
         writeReport(project.resolve("__pyronaut__/reports/tests"), failingState("\"pid\":" + current.pid()
@@ -179,6 +219,57 @@ class ContinuousTestingStatusResolverTest {
 
         assertFalse(status.running());
         assertNull(status.reportUrl());
+        assertTrue(status.reportFound());
+    }
+
+    @Test
+    void aNewerRunServingItsReportLiveWinsOverTheReportOfAProcessThatExited() throws IOException, InterruptedException {
+        writeReport(project.resolve("build/reports/tests/mnTest"), failingState("\"pid\":" + exitedPid() + ",\"pidStartedAt\":\"" + Instant.now() + "\","));
+        int port = serve("/tests/state.json", incompleteState(project.getFileName().toString()));
+
+        ContinuousTestingStatus status = resolver(Map.of(ContinuousTestingConfiguration.PREFIX + ".live-reload-port", port)).resolve();
+
+        assertTrue(status.running());
+        assertEquals("http://localhost:" + port + "/tests/", status.reportUrl());
+        assertEquals(0, status.failureCount(), "the results of the newer run");
+        assertEquals("Incomplete", status.badge());
+    }
+
+    @Test
+    void aNewerRunAtTheAddressTheReportOfAProcessThatExitedNames() throws IOException, InterruptedException {
+        int port = serve("/reports/tests/state.json", incompleteState(project.getFileName().toString()));
+        writeReport(project.resolve("build/reports/tests/mnTest"), failingState("\"pid\":" + exitedPid() + ",\"pidStartedAt\":\""
+            + Instant.now() + "\",\"url\":\"http://localhost:" + port + "/reports/tests/\","));
+
+        ContinuousTestingStatus status = resolver(Map.of()).resolve();
+
+        assertTrue(status.running());
+        assertEquals("http://localhost:" + port + "/reports/tests/", status.reportUrl());
+        assertEquals(0, status.failureCount());
+    }
+
+    @Test
+    void theRunOfAnotherProjectDoesNotRunForTheReportOfAProcessThatExited() throws IOException, InterruptedException {
+        writeReport(project.resolve("build/reports/tests/mnTest"), failingState("\"pid\":" + exitedPid() + ",\"pidStartedAt\":\"" + Instant.now() + "\","));
+        int port = serve("/tests/state.json", incompleteState("another-project"));
+
+        ContinuousTestingStatus status = resolver(Map.of(ContinuousTestingConfiguration.PREFIX + ".live-reload-port", port)).resolve();
+
+        assertFalse(status.running());
+        assertFalse(status.mayBeRunning());
+        assertNull(status.reportUrl());
+        assertEquals(2, status.failureCount(), "the results of the report in the project directory");
+    }
+
+    @Test
+    void theLiveReportWinsOverAReportInTheReportDirectoryThatNamesNoProcess() throws IOException {
+        writeReport(project.resolve("build/reports/tests/mnTest"), failingState(""));
+        int port = serve("/tests/state.json", incompleteState(project.getFileName().toString()));
+
+        ContinuousTestingStatus status = resolver(Map.of(ContinuousTestingConfiguration.PREFIX + ".live-reload-port", port)).resolve();
+
+        assertTrue(status.running());
+        assertEquals(0, status.failureCount(), "the results of the live report");
         assertTrue(status.reportFound());
     }
 
@@ -399,8 +490,9 @@ class ContinuousTestingStatusResolverTest {
 
     @Test
     void theProjectNameOfALiveReportIsDecoded() throws IOException {
-        Path escaped = Files.createDirectories(project.resolve("R&D \"app\""));
-        int port = serve("/tests/state.json", "{\"version\":1,\"project\":\"R\\u0026D \\\"app\\\"\",\"live\":true}");
+        // a name every file system takes, with a character the JSON of the report escapes
+        Path escaped = Files.createDirectories(project.resolve("R&D app"));
+        int port = serve("/tests/state.json", "{\"version\":1,\"project\":\"R\\u0026D app\",\"live\":true}");
 
         ContinuousTestingStatus status = resolver(Map.of(
             ContinuousTestingConfiguration.PREFIX + ".live-reload-port", port,
@@ -408,12 +500,12 @@ class ContinuousTestingStatusResolverTest {
         )).resolve();
 
         assertTrue(status.running());
-        assertEquals("R&D \"app\"", status.project());
+        assertEquals("R&D app", status.project());
     }
 
     @Test
     void aCancelledRunIsNotFailing() {
-        ContinuousTestingStatus.Run cancelled = new ContinuousTestingStatus.Run(2, 0, 0, 0, 10, "all", null, true);
+        ContinuousTestingStatus.Run cancelled = new ContinuousTestingStatus.Run(2, 0, 0, 0, 10, "all", null, true, false);
         ContinuousTestingStatus status = new ContinuousTestingStatus(true, false, null, null, null, null, false, 0, cancelled,
             List.of(), List.of(), 0, null, List.of());
 
@@ -525,6 +617,28 @@ class ContinuousTestingStatusResolverTest {
         Files.createDirectories(directory);
         Files.writeString(directory.resolve("state.json"), state);
         Files.writeString(directory.resolve("index.html"), "<html></html>");
+    }
+
+    private static long exitedPid() throws IOException, InterruptedException {
+        Process exited = new ProcessBuilder(ProcessHandle.current().info().command().orElse("java"), "-version")
+            .redirectErrorStream(true)
+            .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+            .start();
+        exited.waitFor();
+        return exited.pid();
+    }
+
+    private static String incompleteState(String project) {
+        return """
+            {"version":1,"project":"%s","generatedAt":"2026-10-11T10:05:05Z","live":true,"running":null,"finished":0,
+             "current":[],
+             "last":{"runId":7,"passed":2,"failed":0,"errored":0,"skipped":0,"durationMillis":99,"cancelled":false,"complete":false,
+                     "selection":"all","startedAt":"2026-10-11T10:05:00Z"},
+             "history":[],"compileFailure":null,
+             "classes":[{"name":"example.CalculatorTest","tests":[
+               {"id":"[a]","name":"shouldAdd","displayName":"shouldAdd()","status":"passed","durationMillis":3}]}],
+             "sources":{}}
+            """.formatted(project);
     }
 
     private String failingState(String extra) {

@@ -108,6 +108,40 @@ class ContinuousTestingControlPanelTest implements TestPropertyProvider {
     }
 
     @Test
+    void aCompileFailureWithoutDiagnosticsIsShown() throws IOException {
+        withReport("""
+            {"version":1,"project":"%s","generatedAt":"2026-10-11T10:00:05Z","live":false,"running":null,"finished":0,
+             "current":[],"last":null,"history":[],
+             "compileFailure":{"kind":"java","at":"2026-10-11T10:00:04Z","diagnostics":[]},
+             "classes":[],"sources":{}}
+            """, () -> {
+            String detail = client.toBlocking().retrieve("/control-panel/continuous-testing");
+            assertTrue(detail.contains("The last change does not compile"), detail);
+            assertTrue(detail.contains("The compiler gave no diagnostics"), detail);
+            String category = client.toBlocking().retrieve("/control-panel/categories/testing");
+            assertTrue(category.contains("does not compile"), category);
+            assertTrue(category.contains("Does not compile"), category);
+        });
+    }
+
+    @Test
+    void aRunThatStoppedBeforeRunningEveryTestIsShownIncomplete() throws IOException {
+        withReport("""
+            {"version":1,"project":"%s","generatedAt":"2026-10-11T10:00:05Z","live":false,"running":null,"finished":0,
+             "current":[],
+             "last":{"runId":1,"passed":4,"failed":0,"errored":0,"skipped":0,"durationMillis":321,"cancelled":false,"complete":false,"selection":"all","startedAt":"2026-10-11T10:00:00Z"},
+             "history":[],"compileFailure":null,"classes":[],"sources":{}}
+            """, () -> {
+            String detail = client.toBlocking().retrieve("/control-panel/continuous-testing");
+            assertTrue(detail.contains("badge-outline\">incomplete"), detail);
+            assertFalse(detail.contains("badge-primary\">passed"), detail);
+            String category = client.toBlocking().retrieve("/control-panel/categories/testing");
+            assertTrue(category.contains("badge-outline\">incomplete"), category);
+            assertTrue(category.contains("Incomplete"), category);
+        });
+    }
+
+    @Test
     void thePanelIsOnlyThereInDevelopmentMode() {
         try (ApplicationContext context = ApplicationContext.run(Map.of(), "dev")) {
             assertFalse(context.containsBean(ContinuousTestingControlPanel.class));
@@ -123,6 +157,19 @@ class ContinuousTestingControlPanelTest implements TestPropertyProvider {
             ContinuousTestingControlPanel.ENABLED_PROPERTY, false
         ), "dev")) {
             assertFalse(context.containsBean(ContinuousTestingControlPanel.class));
+        }
+    }
+
+    private void withReport(String state, Runnable assertions) throws IOException {
+        Path report = project.resolve("build/reports/tests/mnTest");
+        Files.createDirectories(report);
+        Files.writeString(report.resolve("index.html"), "<html></html>");
+        Files.writeString(report.resolve("state.json"), state.formatted(project.getFileName()));
+        try {
+            assertions.run();
+        } finally {
+            Files.delete(report.resolve("state.json"));
+            Files.delete(report.resolve("index.html"));
         }
     }
 

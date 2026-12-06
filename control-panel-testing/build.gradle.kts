@@ -17,6 +17,5 @@ dependencies {
 }
 
 micronautBuild {
-    // a new module: there is no previous release to compare with
-    binaryCompatibility.enabled = false
+    binaryCompatibility.enabledAfter("2.3.0")
 }

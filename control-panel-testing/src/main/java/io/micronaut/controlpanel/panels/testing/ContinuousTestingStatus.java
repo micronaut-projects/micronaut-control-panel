@@ -69,6 +69,22 @@ public record ContinuousTestingStatus(
     }
 
     /**
+     * Whether the last change does not compile: the compiler may give no diagnostics.
+     *
+     * @return Whether the last change does not compile
+     */
+    public boolean compileFailed() {
+        return compileFailure != null;
+    }
+
+    /**
+     * @return Whether the last run, if any, ran every test it selected
+     */
+    public boolean lastRunComplete() {
+        return lastRun == null || lastRun.complete();
+    }
+
+    /**
      * @return Whether more tests failed than are listed
      */
     public boolean moreFailures() {
@@ -81,7 +97,7 @@ public record ContinuousTestingStatus(
      * @return The badge
      */
     public String badge() {
-        if (compileFailure != null) {
+        if (compileFailed()) {
             return "Does not compile";
         }
         if (runInProgress) {
@@ -91,7 +107,10 @@ public record ContinuousTestingStatus(
             if (lastRun.problems() > 0) {
                 return lastRun.problems() + " failing";
             }
-            return lastRun.cancelled() ? "Cancelled" : "Passing";
+            if (lastRun.cancelled()) {
+                return "Cancelled";
+            }
+            return lastRun.complete() ? "Passing" : "Incomplete";
         }
         if (running) {
             return "Running";
@@ -110,10 +129,11 @@ public record ContinuousTestingStatus(
      * @param selection Which tests the run selected
      * @param startedAt When the run started, as an ISO-8601 instant
      * @param cancelled Whether the run was cancelled
+     * @param complete Whether the run ran every test it selected: a runner may stop before it does
      */
     @ReflectiveAccess
     public record Run(int passed, int failed, int errored, int skipped, long durationMillis,
-                      @Nullable String selection, @Nullable String startedAt, boolean cancelled) {
+                      @Nullable String selection, @Nullable String startedAt, boolean cancelled, boolean complete) {
 
         /**
          * @return How many tests ran
@@ -130,10 +150,10 @@ public record ContinuousTestingStatus(
         }
 
         /**
-         * @return Whether every test that ran passed, or was skipped
+         * @return Whether the run ran every test it selected, and each passed or was skipped
          */
         public boolean successful() {
-            return problems() == 0 && !cancelled;
+            return problems() == 0 && !cancelled && complete;
         }
     }
 
