@@ -106,6 +106,7 @@ final class ContinuousTestingStatusResolver {
     private static final int MAX_HISTORY = 10;
     private static final String FAILED = "failed";
     private static final String ERRORED = "errored";
+    private static final String GENERATED_AT = "generatedAt";
     private static final long PROBE_TTL_NANOS = 1_000_000_000L;
     // the start instant of a process is known to the millisecond on some systems, to the clock tick on others
     private static final Duration PID_START_TOLERANCE = Duration.ofSeconds(1);
@@ -166,7 +167,7 @@ final class ContinuousTestingStatusResolver {
             liveness.liveUrl(),
             reportFile,
             project,
-            text(state, "generatedAt"),
+            text(state, GENERATED_AT),
             runInProgress,
             finished == null ? 0 : finished,
             run(object(state, "last")),
@@ -195,15 +196,7 @@ final class ContinuousTestingStatusResolver {
             return new Liveness(running, false, running ? processReportUrl(state, expectedProject) : null, state);
         }
         if (state != null && processAlive != null) {
-            // the process of the report exited: a newer run, which writes its report elsewhere, may serve it live
-            for (String url : liveReportUrls(state)) {
-                Probe probe = serves(url, expectedProject);
-                JsonNode served = probe.state();
-                if (probe.project() == Served.THIS_PROJECT && served != null && newerRun(served, state)) {
-                    return new Liveness(true, false, url, served);
-                }
-            }
-            return new Liveness(false, false, null, state);
+            return afterExitedProcess(state, expectedProject);
         }
         String url = reportUrl(state);
         Probe probe = url == null ? Probe.NONE : serves(url, expectedProject);
@@ -216,6 +209,25 @@ final class ContinuousTestingStatusResolver {
         // continuous testing of this project runs
         boolean mayBeRunning = probe.project() == Served.UNKNOWN_PROJECT || state != null && !bool(state, "live");
         return new Liveness(false, mayBeRunning, null, state);
+    }
+
+    /**
+     * Whether continuous testing of the project runs, once the process a report names has exited: a newer run, which
+     * writes its report elsewhere, may serve it live.
+     *
+     * @param state The report of the process that exited
+     * @param expectedProject The project the panel shows
+     * @return Whether it runs, and the report to show
+     */
+    private Liveness afterExitedProcess(JsonNode state, @Nullable String expectedProject) {
+        for (String url : liveReportUrls(state)) {
+            Probe probe = serves(url, expectedProject);
+            JsonNode served = probe.state();
+            if (probe.project() == Served.THIS_PROJECT && served != null && newerRun(served, state)) {
+                return new Liveness(true, false, url, served);
+            }
+        }
+        return new Liveness(false, false, null, state);
     }
 
     /**
@@ -273,8 +285,8 @@ final class ContinuousTestingStatusResolver {
         if (Boolean.FALSE.equals(reportedProcessAlive(served))) {
             return false;
         }
-        Instant servedAt = instant(text(served, "generatedAt"));
-        Instant exitedAt = instant(text(exited, "generatedAt"));
+        Instant servedAt = instant(text(served, GENERATED_AT));
+        Instant exitedAt = instant(text(exited, GENERATED_AT));
         return servedAt == null || exitedAt == null || !servedAt.isBefore(exitedAt);
     }
 
