@@ -18,7 +18,7 @@
 
 [versions]
 micronaut-platform = "5.2.3"
-micronaut = "5.2.20"
+micronaut = "5.3.0"
 micronaut-security = "5.5.1"
 micronaut-views = "6.3.1"
 micronaut-reactor = "4.3.0"
