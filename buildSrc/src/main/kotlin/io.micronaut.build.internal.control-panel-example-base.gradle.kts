@@ -5,10 +5,6 @@ plugins {
     `java-library`
 }
 
-repositories {
-    mavenCentral()
-}
-
 val mn = versionCatalogs.named("mn")
 val mnSerde = versionCatalogs.named("mnSerde")
 val mnTest = versionCatalogs.named("mnTest")
