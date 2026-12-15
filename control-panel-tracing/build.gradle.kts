@@ -3,28 +3,6 @@ plugins {
     io.micronaut.build.internal.`control-panel-playwright`
 }
 
-// Micronaut Tracing 8.4.0 is built against Micronaut Core 5.3, while this build is on Micronaut Core 5.2. The inspector's
-// generated bean metadata cannot load on Micronaut Core 5.2, so the tests use only its API classes (records and
-// interfaces) with a stub inspector. Replace with a regular test dependency once the build moves to Micronaut Core 5.3.
-val inspectorApi: Configuration by configurations.creating {
-    isTransitive = false
-}
-
-val inspectorApiJar by tasks.registering(Jar::class) {
-    archiveBaseName.set("micronaut-tracing-opentelemetry-inspector-api")
-    destinationDirectory.set(layout.buildDirectory.dir("inspector-api"))
-    from({ inspectorApi.map { zipTree(it) } }) {
-        val inspectorPackage = "io/micronaut/tracing/opentelemetry/inspector"
-        include(
-            "$inspectorPackage/TraceInspector.class",
-            "$inspectorPackage/TraceQuery*.class",
-            "$inspectorPackage/TraceSummary.class",
-            "$inspectorPackage/InspectedTrace.class",
-            "$inspectorPackage/InspectedSpan*.class"
-        )
-    }
-}
-
 dependencies {
     api(projects.micronautControlPanelCore)
 
@@ -33,8 +11,8 @@ dependencies {
         isTransitive = false
     }
 
-    inspectorApi(libs.micronaut.tracing.opentelemetry.inspector)
-    testImplementation(files(inspectorApiJar))
+    testImplementation(libs.micronaut.tracing.opentelemetry.inspector)
+    testImplementation(libs.micronaut.tracing.opentelemetry.http)
     testImplementation(projects.micronautControlPanelUi)
     testImplementation(libs.playwright)
     testImplementation(mn.micronaut.http.server.netty)

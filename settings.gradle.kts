@@ -48,18 +48,3 @@ configure<MicronautBuildSettingsExtension> {
     importMicronautCatalog("micronaut-openapi")
     importMicronautCatalog("micronaut-kafka")
 }
-
-// Micronaut Tracing 8.4.0-SNAPSHOT (the trace inspector) comes from the Central snapshots repository. Only io.micronaut
-// snapshots are resolved from it. Projects declare their own repositories, so it is added to each project.
-// Remove once the build moves to a Micronaut Tracing 8.4.0 release.
-gradle.beforeProject {
-    repositories.maven {
-        url = uri("https://central.sonatype.com/repository/maven-snapshots/")
-        mavenContent {
-            snapshotsOnly()
-        }
-        content {
-            includeGroupByRegex("io\\.micronaut(\\..*)?")
-        }
-    }
-}

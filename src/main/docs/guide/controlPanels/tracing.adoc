@@ -9,10 +9,10 @@ dependency:io.micronaut.controlpanel:micronaut-control-panel-tracing[scope=devel
 
 dependency:io.micronaut.tracing:micronaut-tracing-opentelemetry-inspector[scope=developmentOnly]
 
-The trace inspector requires Micronaut Tracing 8.4.0 or later, configured with OpenTelemetry, for example through
-`micronaut-tracing-opentelemetry-http`. The panel is only registered when a `TraceInspector` bean exists. By default
-the inspector is enabled in the `dev` environment only. Set `tracing.opentelemetry.inspector.enabled` to enable it
-elsewhere, and see the Micronaut Tracing documentation for how many traces it retains.
+The trace inspector requires Micronaut Tracing 8.4.0 or later, which needs Micronaut Core 5.3 or later, and OpenTelemetry
+tracing such as `micronaut-tracing-opentelemetry-http`. The panel is only registered when a `TraceInspector` bean
+exists. By default the inspector is enabled in the `dev` environment only. Set `tracing.opentelemetry.inspector.enabled`
+to enable it elsewhere, and see the Micronaut Tracing documentation for how many traces it retains.
 
 TIP: The inspector only sees sampled spans. If the application configures ratio sampling, set
 `otel.traces.sampler: always_on` in `application-dev.yml`.

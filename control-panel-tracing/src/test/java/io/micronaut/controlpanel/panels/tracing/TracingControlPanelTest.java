@@ -262,6 +262,7 @@ class TracingControlPanelTest {
     private static ApplicationContext start(Map<String, Object> properties) {
         Map<String, Object> configuration = new HashMap<>();
         configuration.put(TestTraceInspector.ENABLED, true);
+        configuration.put("tracing.opentelemetry.inspector.enabled", false);
         configuration.put("micronaut.server.port", -1);
         configuration.putAll(properties);
         return ApplicationContext.builder(Environment.TEST).properties(configuration).start();

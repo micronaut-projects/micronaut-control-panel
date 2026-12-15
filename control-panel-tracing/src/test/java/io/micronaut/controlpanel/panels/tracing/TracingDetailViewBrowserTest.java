@@ -84,7 +84,8 @@ class TracingDetailViewBrowserTest {
     @Test
     void slowListResponsesAreShownAndNotSupersededByAutoRefresh() {
         try (ApplicationContext ctx = ApplicationContext.builder(Environment.TEST)
-                .properties(Map.of(TestTraceInspector.ENABLED, true, "micronaut.server.port", -1))
+                .properties(Map.of(TestTraceInspector.ENABLED, true, "tracing.opentelemetry.inspector.enabled", false,
+                    "micronaut.server.port", -1))
                 .start();
              EmbeddedServer server = ctx.getBean(EmbeddedServer.class).start();
              Page page = browser.newPage()) {
