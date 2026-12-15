@@ -41,12 +41,24 @@ traces is a write operation, so it follows `micronaut.control-panel.security.wri
 
 image::tracing-traces.png[Recent traces in the Tracing control panel]
 
+With HTTP server tracing, the requests of the control panel itself are traced too, including every auto-refresh, and they
+can evict the application requests you want to inspect. Exclude the control panel path and everything under it with
+`otel.exclusions`, which takes regular expressions. Adjust the pattern if you changed `micronaut.control-panel.path`:
+
+[configuration]
+----
+otel:
+  exclusions:
+    - /control-panel(/.*)?
+----
+
 == Trace Detail
 
 Selecting a trace opens its span waterfall. Each span is drawn as a bar offset by its start time relative to the start of
 the trace and nested under its parent span. Spans with an error are highlighted. Selecting a span shows its kind, status,
 timing, ids and instrumentation scope, together with its attributes, events and links. Exceptions recorded on a span are
-shown with their type, message and stack trace. When the trace has an error, the first failing span is selected.
+shown with their type, message and stack trace. When the trace has an error, the first failing span in waterfall order is selected: a span whose status is `ERROR` or
+that recorded an exception.
 
 The trace detail has its own URL, with the trace id in the `trace` query parameter, so it can be bookmarked or shared
 while the trace is retained.

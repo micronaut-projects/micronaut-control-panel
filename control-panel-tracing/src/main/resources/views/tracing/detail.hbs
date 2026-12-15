@@ -114,6 +114,9 @@
     var refreshTimer = null;
     var searchTimer = null;
     var currentTrace = null;
+    // Incremented for every list or trace request and on navigation, so a late response of a superseded request is ignored
+    var listGeneration = 0;
+    var traceGeneration = 0;
 
     function esc(value) {
         if (value === null || value === undefined) {
@@ -232,7 +235,15 @@
             params.set('minDurationMs', String(Math.floor(Number(minDuration.value))));
         }
         var query = params.toString();
-        return getJson(base + '/traces' + (query ? '?' + query : '')).then(renderRows).catch(function (error) {
+        var generation = ++listGeneration;
+        return getJson(base + '/traces' + (query ? '?' + query : '')).then(function (data) {
+            if (generation === listGeneration) {
+                renderRows(data);
+            }
+        }).catch(function (error) {
+            if (generation !== listGeneration) {
+                return;
+            }
             rows.innerHTML = '<tr><td class="cp-data-table-empty-cell" colspan="7">Unable to load traces: ' + esc(error.message) + '</td></tr>';
         });
     }
@@ -348,19 +359,22 @@
             spanPanel.innerHTML = '<p class="cp-tracing-muted">This trace has no retained spans.</p>';
             return;
         }
-        var firstError = detail.spans.find(function (span) { return span.exceptions.length > 0; }) ||
-            detail.spans.find(function (span) { return span.error; });
+        // the first failing span in waterfall order: error status or a recorded exception
+        var firstError = detail.spans.find(function (span) { return span.error; });
         selectSpan((firstError || detail.spans[0]).spanId);
     }
 
     function showList() {
         currentTrace = null;
+        traceGeneration++;
         traceView.hidden = true;
         listView.hidden = false;
         loadTraces();
     }
 
     function showTrace(traceId) {
+        listGeneration++;
+        currentTrace = null;
         listView.hidden = true;
         traceView.hidden = false;
         waterfall.innerHTML = '<p class="cp-tracing-muted">Loading trace…</p>';
@@ -368,7 +382,15 @@
         root.querySelector('[data-tracing-trace-title]').textContent = 'Trace ' + traceId;
         root.querySelector('[data-tracing-trace-tools]').innerHTML = '';
         root.querySelector('[data-tracing-trace-summary]').innerHTML = '';
-        getJson(base + '/traces/' + encodeURIComponent(traceId)).then(function (detail) { renderTrace(normalizeDetail(detail)); }).catch(function (error) {
+        var generation = ++traceGeneration;
+        getJson(base + '/traces/' + encodeURIComponent(traceId)).then(function (detail) {
+            if (generation === traceGeneration) {
+                renderTrace(normalizeDetail(detail));
+            }
+        }).catch(function (error) {
+            if (generation !== traceGeneration) {
+                return;
+            }
             waterfall.innerHTML = '<div class="alert alert-warning" role="alert">' + esc(error.message) + '</div>';
         });
     }
