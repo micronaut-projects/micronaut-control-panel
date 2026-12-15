@@ -2,6 +2,28 @@ plugins {
     io.micronaut.build.internal.`control-panel-module`
 }
 
+// Micronaut Tracing 8.4.0 is built against Micronaut Core 5.3, while this build is on Micronaut Core 5.2. The inspector's
+// generated bean metadata cannot load on Micronaut Core 5.2, so the tests use only its API classes (records and
+// interfaces) with a stub inspector. Replace with a regular test dependency once the build moves to Micronaut Core 5.3.
+val inspectorApi: Configuration by configurations.creating {
+    isTransitive = false
+}
+
+val inspectorApiJar by tasks.registering(Jar::class) {
+    archiveBaseName.set("micronaut-tracing-opentelemetry-inspector-api")
+    destinationDirectory.set(layout.buildDirectory.dir("inspector-api"))
+    from({ inspectorApi.map { zipTree(it) } }) {
+        val inspectorPackage = "io/micronaut/tracing/opentelemetry/inspector"
+        include(
+            "$inspectorPackage/TraceInspector.class",
+            "$inspectorPackage/TraceQuery*.class",
+            "$inspectorPackage/TraceSummary.class",
+            "$inspectorPackage/InspectedTrace.class",
+            "$inspectorPackage/InspectedSpan*.class"
+        )
+    }
+}
+
 dependencies {
     api(projects.micronautControlPanelCore)
 
@@ -10,7 +32,8 @@ dependencies {
         isTransitive = false
     }
 
-    testImplementation(libs.micronaut.tracing.opentelemetry.inspector)
+    inspectorApi(libs.micronaut.tracing.opentelemetry.inspector)
+    testImplementation(files(inspectorApiJar))
     testImplementation(projects.micronautControlPanelUi)
     testImplementation(mn.micronaut.http.server.netty)
     testImplementation(mn.micronaut.http.client)
@@ -20,16 +43,6 @@ dependencies {
     testRuntimeOnly(mn.snakeyaml)
     testRuntimeOnly(mn.micronaut.management)
     testAnnotationProcessor(mn.micronaut.inject.java)
-}
-
-// Micronaut Tracing 8.4.0-SNAPSHOT is built against Micronaut Core 5.3.0-SNAPSHOT. Keep the tests on the Micronaut Core
-// version of this build. Remove once the build moves to Micronaut Tracing 8.4.0 and the matching Micronaut Core.
-configurations.matching { it.name.startsWith("test") }.configureEach {
-    resolutionStrategy.eachDependency {
-        if (requested.group == "io.micronaut" && requested.version?.startsWith("5.3.") == true) {
-            useVersion(libs.versions.micronaut.asProvider().get())
-        }
-    }
 }
 
 micronautBuild {

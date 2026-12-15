@@ -66,15 +66,16 @@ public final class TracingControlPanel extends AbstractControlPanel<TracingContr
     public Body getBody() {
         List<TraceSummary> traces = inspector.traces();
         long errors = traces.stream().filter(TraceSummary::error).count();
-        int recentErrors = inspector.traces(TraceQuery.builder()
+        TraceQuery recent = TraceQuery.builder()
             .errorsOnly(true)
             .since(Instant.now().minus(RECENT_ERRORS_WINDOW))
-            .build()).size();
+            .build();
+        long recentErrors = traces.stream().filter(recent::matches).count();
         TraceViews.TraceRow slowest = traces.stream()
             .max(Comparator.comparingLong(TraceSummary::durationNanos))
             .map(summary -> TraceViews.row(summary, tracingConfiguration))
             .orElse(null);
-        return new Body(traces.size(), (int) errors, recentErrors, slowest,
+        return new Body(traces.size(), (int) errors, (int) recentErrors, slowest,
             ControlPanelSecurityPaths.TRACING_PATH, tracingConfiguration.getLimit());
     }
 
@@ -83,7 +84,7 @@ public final class TracingControlPanel extends AbstractControlPanel<TracingContr
      */
     @Override
     public String getBadge() {
-        return String.valueOf(inspector.traces(TraceQuery.builder().errorsOnly(true).build()).size());
+        return String.valueOf(inspector.traces().stream().filter(TraceSummary::error).count());
     }
 
     /**

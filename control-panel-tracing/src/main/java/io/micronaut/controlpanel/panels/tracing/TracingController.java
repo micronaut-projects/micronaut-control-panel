@@ -32,6 +32,7 @@ import org.jspecify.annotations.Nullable;
 
 import java.time.Duration;
 import java.util.Comparator;
+import java.util.List;
 
 /**
  * JSON routes used by the tracing control panel detail view.
@@ -68,13 +69,17 @@ public final class TracingController {
             .name(name == null || name.isBlank() ? null : name.trim())
             .errorsOnly(errorsOnly)
             .minDuration(minDurationMs == null || minDurationMs <= 0 ? null : Duration.ofMillis(minDurationMs))
-            .limit(configuration.getLimit())
             .build();
-        var traces = inspector.traces(query).stream()
+        // Read the retained summaries once: the total is needed too, and the inspector has no cheaper count.
+        // The limit is applied after ordering by start time, so it always keeps the most recently started traces.
+        List<TraceSummary> retained = inspector.traces();
+        var traces = retained.stream()
+            .filter(query::matches)
             .sorted(Comparator.comparingLong(TraceSummary::startEpochNanos).reversed())
+            .limit(configuration.getLimit() > 0 ? configuration.getLimit() : Long.MAX_VALUE)
             .map(summary -> TraceViews.row(summary, configuration))
             .toList();
-        return new TraceViews.TraceList(traces, inspector.traces().size());
+        return new TraceViews.TraceList(traces, retained.size());
     }
 
     /**

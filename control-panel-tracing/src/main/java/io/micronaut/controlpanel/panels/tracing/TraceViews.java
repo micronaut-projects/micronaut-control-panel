@@ -24,8 +24,10 @@ import io.micronaut.tracing.opentelemetry.inspector.TraceSummary;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -134,14 +136,24 @@ public final class TraceViews {
         return new TraceDetail(row(trace.summary(), configuration), formatDuration(total), ticks, rows);
     }
 
-    private static void addSpan(InspectedSpan span, int depth, long traceStart, long total,
+    // Depth first with an explicit stack, so deeply nested traces cannot overflow the request thread stack
+    private static void addSpan(InspectedSpan root, int rootDepth, long traceStart, long total,
                                 Map<String, List<InspectedSpan>> children, Set<String> added, List<SpanRow> rows) {
-        if (!added.add(span.spanId())) {
-            return;
-        }
-        rows.add(spanRow(span, depth, traceStart, total));
-        for (InspectedSpan child : children.getOrDefault(span.spanId(), List.of())) {
-            addSpan(child, depth + 1, traceStart, total, children, added, rows);
+        Deque<Map.Entry<InspectedSpan, Integer>> stack = new ArrayDeque<>();
+        stack.push(Map.entry(root, rootDepth));
+        while (!stack.isEmpty()) {
+            Map.Entry<InspectedSpan, Integer> next = stack.pop();
+            InspectedSpan span = next.getKey();
+            int depth = next.getValue();
+            if (!added.add(span.spanId())) {
+                continue;
+            }
+            rows.add(spanRow(span, depth, traceStart, total));
+            List<InspectedSpan> spanChildren = children.getOrDefault(span.spanId(), List.of());
+            // pushed in reverse so that children are visited in start order
+            for (int i = spanChildren.size() - 1; i >= 0; i--) {
+                stack.push(Map.entry(spanChildren.get(i), depth + 1));
+            }
         }
     }
 

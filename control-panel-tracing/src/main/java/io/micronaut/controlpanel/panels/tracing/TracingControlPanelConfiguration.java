@@ -60,7 +60,8 @@ public class TracingControlPanelConfiguration {
     }
 
     /**
-     * The maximum number of traces listed by the detail view. Default value: {@value #DEFAULT_LIMIT}.
+     * The maximum number of traces listed by the detail view, the most recently started ones; {@code 0} or less
+     * lists all retained traces. Default value: {@value #DEFAULT_LIMIT}.
      *
      * @param limit the maximum number of traces
      */

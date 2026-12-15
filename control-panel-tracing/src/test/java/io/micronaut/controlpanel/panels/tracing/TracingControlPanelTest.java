@@ -19,6 +19,8 @@ import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.env.Environment;
 import io.micronaut.controlpanel.core.ControlPanel;
 import io.micronaut.controlpanel.core.ControlPanelRepository;
+import io.micronaut.controlpanel.core.security.ControlPanelSecurityPaths;
+import io.micronaut.controlpanel.testtracing.TestTraceInspector;
 import io.micronaut.core.type.Argument;
 import io.micronaut.http.HttpRequest;
 import io.micronaut.http.HttpResponse;
@@ -27,18 +29,13 @@ import io.micronaut.http.client.BlockingHttpClient;
 import io.micronaut.http.client.HttpClient;
 import io.micronaut.http.client.exceptions.HttpClientResponseException;
 import io.micronaut.runtime.server.EmbeddedServer;
+import io.micronaut.tracing.opentelemetry.inspector.InspectedTrace;
 import io.micronaut.tracing.opentelemetry.inspector.TraceInspector;
-import io.opentelemetry.api.OpenTelemetry;
-import io.opentelemetry.api.common.Attributes;
-import io.opentelemetry.api.trace.Span;
-import io.opentelemetry.api.trace.SpanKind;
-import io.opentelemetry.api.trace.StatusCode;
-import io.opentelemetry.api.trace.Tracer;
-import io.opentelemetry.context.Context;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +65,7 @@ class TracingControlPanelTest {
 
     @Test
     void panelIsAbsentWithoutTheInspector() {
-        try (ApplicationContext ctx = start(Map.of("tracing.opentelemetry.inspector.enabled", false))) {
+        try (ApplicationContext ctx = start(Map.of(TestTraceInspector.ENABLED, false))) {
             assertFalse(ctx.containsBean(TraceInspector.class));
             assertFalse(ctx.containsBean(TracingControlPanel.class));
             assertFalse(ctx.containsBean(TracingController.class));
@@ -93,11 +90,11 @@ class TracingControlPanelTest {
             assertNull(panel.getBody().slowest());
             assertEquals("0", panel.getBadge());
 
-            Tracer tracer = tracer(ctx);
+            TestTraceInspector inspector = ctx.getBean(TestTraceInspector.class);
             Instant now = Instant.now();
-            seedBooks(tracer, now.minus(2, ChronoUnit.MINUTES));
-            seedFailedOrder(tracer, now.minus(5, ChronoUnit.MINUTES));
-            seedFailedOrder(tracer, now.minusSeconds(1));
+            seed(inspector, TestTraces.books(now.minus(2, ChronoUnit.MINUTES)));
+            seed(inspector, TestTraces.failedOrder(now.minus(5, ChronoUnit.MINUTES)));
+            seed(inspector, TestTraces.failedOrder(now.minusSeconds(1)));
 
             TracingControlPanel.Body body = panel.getBody();
             assertEquals(3, body.retained());
@@ -117,10 +114,10 @@ class TracingControlPanelTest {
              EmbeddedServer server = ctx.getBean(EmbeddedServer.class).start();
              HttpClient httpClient = ctx.createBean(HttpClient.class, server.getURL())) {
             BlockingHttpClient client = httpClient.toBlocking();
-            Tracer tracer = tracer(ctx);
+            TestTraceInspector inspector = ctx.getBean(TestTraceInspector.class);
             Instant now = Instant.now();
-            String books = seedBooks(tracer, now.minusSeconds(10));
-            String order = seedFailedOrder(tracer, now.minusSeconds(5));
+            String books = seed(inspector, TestTraces.books(now.minusSeconds(10)));
+            String order = seed(inspector, TestTraces.failedOrder(now.minusSeconds(5)));
 
             List<Map<String, Object>> all = traces(client, "");
             assertEquals(List.of(order, books), all.stream().map(row -> row.get("traceId")).toList());
@@ -143,9 +140,37 @@ class TracingControlPanelTest {
                 () -> client.exchange(TRACES + "/00000000000000000000000000000001", Map.class));
             assertEquals(HttpStatus.NOT_FOUND, notFound.getStatus());
 
-            HttpResponse<?> cleared = client.exchange(HttpRequest.DELETE(TRACES));
+            HttpClientResponseException forbidden = assertThrows(HttpClientResponseException.class,
+                () -> client.exchange(HttpRequest.DELETE(TRACES)));
+            assertEquals(HttpStatus.FORBIDDEN, forbidden.getStatus(), "writes need the control panel request header");
+            assertEquals(2, traces(client, "").size());
+
+            HttpResponse<?> cleared = client.exchange(HttpRequest.DELETE(TRACES)
+                .header(ControlPanelSecurityPaths.REQUESTED_WITH_HEADER, ControlPanelSecurityPaths.REQUESTED_WITH_VALUE));
             assertEquals(HttpStatus.NO_CONTENT, cleared.getStatus());
             assertTrue(traces(client, "").isEmpty());
+        }
+    }
+
+    @Test
+    void controllerLimitKeepsTheMostRecentlyStartedTraces() {
+        try (ApplicationContext ctx = start(Map.of("micronaut.control-panel.panels.tracing.limit", 3));
+             EmbeddedServer server = ctx.getBean(EmbeddedServer.class).start();
+             HttpClient httpClient = ctx.createBean(HttpClient.class, server.getURL())) {
+            BlockingHttpClient client = httpClient.toBlocking();
+            TestTraceInspector inspector = ctx.getBean(TestTraceInspector.class);
+            Instant now = Instant.now();
+            List<String> started = new ArrayList<>();
+            for (int i = 5; i > 0; i--) {
+                started.add(seed(inspector, TestTraces.books(now.minusSeconds(i * 10L))));
+            }
+            // completes last but started first: must not displace a more recently started trace
+            seed(inspector, TestTraces.failedOrder(now.minusSeconds(120)));
+
+            Map<String, Object> list = client.retrieve(HttpRequest.GET(TRACES), Argument.mapOf(String.class, Object.class));
+            assertEquals(6, list.get("retained"));
+            assertEquals(List.of(started.get(4), started.get(3), started.get(2)),
+                traces(client, "").stream().map(row -> row.get("traceId")).toList());
         }
     }
 
@@ -156,9 +181,9 @@ class TracingControlPanelTest {
              EmbeddedServer server = ctx.getBean(EmbeddedServer.class).start();
              HttpClient httpClient = ctx.createBean(HttpClient.class, server.getURL())) {
             BlockingHttpClient client = httpClient.toBlocking();
-            Tracer tracer = tracer(ctx);
-            String books = seedBooks(tracer, Instant.now().minusSeconds(10));
-            String order = seedFailedOrder(tracer, Instant.now().minusSeconds(5));
+            TestTraceInspector inspector = ctx.getBean(TestTraceInspector.class);
+            String books = seed(inspector, TestTraces.books(Instant.now().minusSeconds(10)));
+            String order = seed(inspector, TestTraces.failedOrder(Instant.now().minusSeconds(5)));
 
             Map<String, Object> detail = client.retrieve(HttpRequest.GET(TRACES + "/" + books), Argument.mapOf(String.class, Object.class));
             Map<String, Object> summary = (Map<String, Object>) detail.get("summary");
@@ -199,7 +224,7 @@ class TracingControlPanelTest {
             assertEquals(1, exceptions.size());
             assertEquals(IllegalStateException.class.getName(), exceptions.get(0).get("type"));
             assertEquals("Out of stock", exceptions.get(0).get("message"));
-            assertTrue(((String) exceptions.get(0).get("stacktrace")).contains("TracingControlPanelTest"));
+            assertTrue(((String) exceptions.get(0).get("stacktrace")).contains("TestTraces.failedOrder"));
         }
     }
 
@@ -209,9 +234,9 @@ class TracingControlPanelTest {
              EmbeddedServer server = ctx.getBean(EmbeddedServer.class).start();
              HttpClient httpClient = ctx.createBean(HttpClient.class, server.getURL())) {
             BlockingHttpClient client = httpClient.toBlocking();
-            Tracer tracer = tracer(ctx);
-            seedBooks(tracer, Instant.now().minusSeconds(10));
-            seedFailedOrder(tracer, Instant.now().minusSeconds(5));
+            TestTraceInspector inspector = ctx.getBean(TestTraceInspector.class);
+            seed(inspector, TestTraces.books(Instant.now().minusSeconds(10)));
+            seed(inspector, TestTraces.failedOrder(Instant.now().minusSeconds(5)));
 
             String index = client.retrieve("/control-panel");
             assertTrue(index.contains("Traces"));
@@ -236,15 +261,10 @@ class TracingControlPanelTest {
 
     private static ApplicationContext start(Map<String, Object> properties) {
         Map<String, Object> configuration = new HashMap<>();
-        configuration.put("tracing.opentelemetry.inspector.enabled", true);
-        configuration.put("otel.traces.exporter", "none");
+        configuration.put(TestTraceInspector.ENABLED, true);
         configuration.put("micronaut.server.port", -1);
         configuration.putAll(properties);
         return ApplicationContext.builder(Environment.TEST).properties(configuration).start();
-    }
-
-    private static Tracer tracer(ApplicationContext ctx) {
-        return ctx.getBean(OpenTelemetry.class).getTracer("control-panel-test");
     }
 
     @SuppressWarnings("unchecked")
@@ -253,61 +273,8 @@ class TracingControlPanelTest {
         return (List<Map<String, Object>>) list.getOrDefault("traces", List.of());
     }
 
-    /**
-     * A 120 ms GET /books trace: a handler span with a nested query, and a cache lookup after it.
-     */
-    private static String seedBooks(Tracer tracer, Instant start) {
-        Span root = tracer.spanBuilder("GET /books")
-            .setSpanKind(SpanKind.SERVER)
-            .setStartTimestamp(start)
-            .setAttribute("http.request.method", "GET")
-            .setAttribute("http.route", "/books")
-            .setAttribute("url.path", "/books")
-            .setAttribute("http.response.status_code", 200L)
-            .startSpan();
-        Span handler = tracer.spanBuilder("BookRepository.findAll")
-            .setParent(Context.root().with(root))
-            .setSpanKind(SpanKind.INTERNAL)
-            .setStartTimestamp(start.plusMillis(10))
-            .startSpan();
-        Span query = tracer.spanBuilder("SELECT books")
-            .setParent(Context.root().with(handler))
-            .setSpanKind(SpanKind.CLIENT)
-            .setStartTimestamp(start.plusMillis(30))
-            .setAttribute("db.system", "h2")
-            .startSpan();
-        query.addEvent("rows fetched", Attributes.builder().put("rows", 42L).build(), start.plusMillis(90));
-        query.end(start.plusMillis(90));
-        handler.end(start.plusMillis(95));
-        Span cache = tracer.spanBuilder("cache lookup")
-            .setParent(Context.root().with(root))
-            .setStartTimestamp(start.plusMillis(100))
-            .startSpan();
-        cache.end(start.plusMillis(110));
-        root.end(start.plusMillis(120));
-        return root.getSpanContext().getTraceId();
-    }
-
-    /**
-     * A 40 ms POST /orders trace that fails with an exception.
-     */
-    private static String seedFailedOrder(Tracer tracer, Instant start) {
-        Span root = tracer.spanBuilder("POST /orders")
-            .setSpanKind(SpanKind.SERVER)
-            .setStartTimestamp(start)
-            .setAttribute("http.request.method", "POST")
-            .setAttribute("http.route", "/orders")
-            .setAttribute("http.response.status_code", 500L)
-            .startSpan();
-        Span handler = tracer.spanBuilder("OrderController.create")
-            .setParent(Context.root().with(root))
-            .setStartTimestamp(start.plusMillis(5))
-            .startSpan();
-        handler.recordException(new IllegalStateException("Out of stock"));
-        handler.setStatus(StatusCode.ERROR, "Out of stock");
-        handler.end(start.plusMillis(35));
-        root.setStatus(StatusCode.ERROR);
-        root.end(start.plusMillis(40));
-        return root.getSpanContext().getTraceId();
+    private static String seed(TestTraceInspector inspector, InspectedTrace trace) {
+        inspector.add(trace);
+        return trace.summary().traceId();
     }
 }
