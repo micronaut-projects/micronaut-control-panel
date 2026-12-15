@@ -8,6 +8,7 @@ plugins {
     id("com.gradleup.shadow")
     id("com.adarshr.test-logger")
     id("io.micronaut.build.internal.control-panel-dependency-rules")
+    id("io.micronaut.build.internal.control-panel-playwright")
 }
 
 application {
@@ -31,14 +32,7 @@ tasks.register<JavaExec>("playwrightCodegen") {
     args("codegen", "http://localhost:8080/control-panel")
 }
 
-tasks.register<JavaExec>("playwrightInstall") {
-    mainClass.set("com.microsoft.playwright.CLI")
-    classpath = sourceSets.test.get().runtimeClasspath
-    args("install", "--with-deps")
-}
-
 tasks.withType<Test> {
-    dependsOn(tasks.named("playwrightInstall"))
     maxHeapSize = "2g"
     systemProperty("micronaut.test.resources.server.client.read.timeout", "180")
 }
