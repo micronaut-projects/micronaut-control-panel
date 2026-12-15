@@ -44,6 +44,22 @@ class TracingDetailViewBrowserTest {
 
     private static final Predicate<String> TRACE_LIST = url -> url.matches(".*/tracing-control-panel-controller/traces(\\?.*)?$");
     private static final long REFRESH_INTERVAL_MILLIS = 5_000;
+    // Counts parsed JSON responses once the page's handlers for them have run: the counter is incremented in a task posted
+    // when the body is parsed, which runs after the microtasks of the promise handlers chained on that body
+    private static final String COUNT_HANDLED_JSON = """
+        window.handledJson = 0;
+        const json = Response.prototype.json;
+        Response.prototype.json = function () {
+            const parsed = json.call(this);
+            const handled = () => {
+                const channel = new MessageChannel();
+                channel.port1.onmessage = () => { window.handledJson++; };
+                channel.port2.postMessage(null);
+            };
+            parsed.then(handled, handled);
+            return parsed;
+        };
+        """;
 
     private static Playwright playwright;
     private static Browser browser;
@@ -71,6 +87,7 @@ class TracingDetailViewBrowserTest {
                 .start();
              EmbeddedServer server = ctx.getBean(EmbeddedServer.class).start();
              Page page = browser.newPage()) {
+            page.addInitScript(COUNT_HANDLED_JSON);
             TestTraceInspector inspector = ctx.getBean(TestTraceInspector.class);
             inspector.add(TestTraces.books(Instant.now().minusSeconds(30)));
 
@@ -103,10 +120,15 @@ class TracingDetailViewBrowserTest {
             held.get(2).resume();
             assertThat(page.locator("[data-tracing-row]")).hasCount(1);
             assertThat(page.locator("[data-tracing-row] a")).hasText("POST /orders");
-            page.waitForResponse(response -> TRACE_LIST.test(response.url()) && !response.url().contains("name="),
-                () -> held.get(1).resume());
+            int handled = handledJson(page);
+            held.get(1).resume();
+            page.waitForCondition(() -> handledJson(page) > handled);
             assertThat(page.locator("[data-tracing-row]")).hasCount(1);
             assertThat(page.locator("[data-tracing-summary]")).hasText("1 of 2 traces");
         }
+    }
+
+    private static int handledJson(Page page) {
+        return ((Number) page.evaluate("window.handledJson")).intValue();
     }
 }
