@@ -194,6 +194,8 @@
     }
 
     function renderRows(data) {
+        // replacing the rows drops keyboard focus, so it is moved back to the same trace when it is still listed
+        var focused = rows.contains(document.activeElement) ? document.activeElement.getAttribute('data-tracing-open') : null;
         data.traces = list(data.traces);
         data.retained = data.retained || 0;
         summary.textContent = data.traces.length === data.retained
@@ -223,6 +225,14 @@
                 '<td data-label="Started"><time datetime="' + esc(trace.start) + '" title="' + esc(trace.start) + '">' + esc(formatTime(trace.startEpochMillis)) + '</time></td>' +
                 '</tr>';
         }).join('');
+        if (focused) {
+            var link = Array.prototype.find.call(rows.querySelectorAll('[data-tracing-open]'), function (candidate) {
+                return candidate.getAttribute('data-tracing-open') === focused;
+            });
+            if (link) {
+                link.focus({ preventScroll: true });
+            }
+        }
     }
 
     function listQuery() {

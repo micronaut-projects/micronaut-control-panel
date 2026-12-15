@@ -4040,7 +4040,8 @@ body.cp-table-browser-resizing .cp-table-browser-splitter::before {
     align-items: baseline;
     gap: 0.4rem;
     min-width: 0;
-    padding-left: calc(var(--cp-tracing-depth, 0) * 0.875rem);
+    /* deeply nested spans stop indenting at 40% of the name column, so their names stay readable */
+    padding-left: min(calc(var(--cp-tracing-depth, 0) * 0.875rem), 40%);
 }
 
 .cp-tracing-span-name {

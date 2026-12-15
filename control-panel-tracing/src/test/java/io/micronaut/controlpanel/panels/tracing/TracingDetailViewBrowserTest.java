@@ -24,6 +24,7 @@ import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.env.Environment;
 import io.micronaut.controlpanel.testtracing.TestTraceInspector;
 import io.micronaut.runtime.server.EmbeddedServer;
+import io.micronaut.tracing.opentelemetry.inspector.InspectedTrace;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -128,6 +129,36 @@ class TracingDetailViewBrowserTest {
             page.waitForCondition(() -> handledUnfilteredLists(page) > handled);
             assertThat(page.locator("[data-tracing-row]")).hasCount(1);
             assertThat(page.locator("[data-tracing-summary]")).hasText("1 of 2 traces");
+        }
+    }
+
+    @Test
+    void autoRefreshKeepsKeyboardFocusOnTheSameTrace() {
+        try (ApplicationContext ctx = ApplicationContext.builder(Environment.TEST)
+                .properties(Map.of(TestTraceInspector.ENABLED, true, "tracing.opentelemetry.inspector.enabled", false,
+                    "micronaut.server.port", -1))
+                .start();
+             EmbeddedServer server = ctx.getBean(EmbeddedServer.class).start();
+             Page page = browser.newPage()) {
+            page.addInitScript(COUNT_HANDLED_JSON);
+            TestTraceInspector inspector = ctx.getBean(TestTraceInspector.class);
+            InspectedTrace booksTrace = TestTraces.books(Instant.now().minusSeconds(30));
+            inspector.add(booksTrace);
+            String books = booksTrace.summary().traceId();
+
+            page.clock().install();
+            page.navigate(server.getURL() + "/control-panel/tracing");
+            assertThat(page.locator("[data-tracing-row]")).hasCount(1);
+            page.click("[data-tracing-auto-refresh]");
+            page.focus("[data-tracing-open=\"" + books + "\"]");
+
+            // a newer trace moves the focused one down a row
+            inspector.add(TestTraces.failedOrder(Instant.now().minusSeconds(1)));
+            long handled = handledUnfilteredLists(page);
+            page.clock().runFor(REFRESH_INTERVAL_MILLIS);
+            page.waitForCondition(() -> handledUnfilteredLists(page) > handled);
+            assertThat(page.locator("[data-tracing-row]")).hasCount(2);
+            assertEquals(books, page.evaluate("document.activeElement.getAttribute('data-tracing-open')"));
         }
     }
 
