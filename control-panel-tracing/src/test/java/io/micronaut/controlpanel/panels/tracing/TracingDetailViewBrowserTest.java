@@ -44,16 +44,17 @@ class TracingDetailViewBrowserTest {
 
     private static final Predicate<String> TRACE_LIST = url -> url.matches(".*/tracing-control-panel-controller/traces(\\?.*)?$");
     private static final long REFRESH_INTERVAL_MILLIS = 5_000;
-    // Counts parsed JSON responses once the page's handlers for them have run: the counter is incremented in a task posted
+    // Records the URL of each parsed JSON response once the page's handlers for them have run: the URL is recorded in a task posted
     // when the body is parsed, which runs after the microtasks of the promise handlers chained on that body
     private static final String COUNT_HANDLED_JSON = """
-        window.handledJson = 0;
+        window.handledJson = [];
         const json = Response.prototype.json;
         Response.prototype.json = function () {
+            const url = this.url;
             const parsed = json.call(this);
             const handled = () => {
                 const channel = new MessageChannel();
-                channel.port1.onmessage = () => { window.handledJson++; };
+                channel.port1.onmessage = () => { window.handledJson.push(url); };
                 channel.port2.postMessage(null);
             };
             parsed.then(handled, handled);
@@ -120,15 +121,17 @@ class TracingDetailViewBrowserTest {
             held.get(2).resume();
             assertThat(page.locator("[data-tracing-row]")).hasCount(1);
             assertThat(page.locator("[data-tracing-row] a")).hasText("POST /orders");
-            int handled = handledJson(page);
+            // count only the unfiltered list responses, so a late record of the filtered one cannot end the wait early
+            long handled = handledUnfilteredLists(page);
             held.get(1).resume();
-            page.waitForCondition(() -> handledJson(page) > handled);
+            page.waitForCondition(() -> handledUnfilteredLists(page) > handled);
             assertThat(page.locator("[data-tracing-row]")).hasCount(1);
             assertThat(page.locator("[data-tracing-summary]")).hasText("1 of 2 traces");
         }
     }
 
-    private static int handledJson(Page page) {
-        return ((Number) page.evaluate("window.handledJson")).intValue();
+    private static long handledUnfilteredLists(Page page) {
+        List<?> urls = (List<?>) page.evaluate("window.handledJson");
+        return urls.stream().map(String::valueOf).filter(url -> TRACE_LIST.test(url) && !url.contains("name=")).count();
     }
 }
