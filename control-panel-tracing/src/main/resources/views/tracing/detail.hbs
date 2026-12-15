@@ -117,6 +117,8 @@
     // Incremented for every list or trace request and on navigation, so a late response of a superseded request is ignored
     var listGeneration = 0;
     var traceGeneration = 0;
+    // The filters of the list request in flight, or null
+    var pendingListQuery = null;
 
     function esc(value) {
         if (value === null || value === undefined) {
@@ -223,7 +225,7 @@
         }).join('');
     }
 
-    function loadTraces() {
+    function listQuery() {
         var params = new URLSearchParams();
         if (search.value.trim()) {
             params.set('name', search.value.trim());
@@ -234,16 +236,32 @@
         if (minDuration.value && Number(minDuration.value) > 0) {
             params.set('minDurationMs', String(Math.floor(Number(minDuration.value))));
         }
-        var query = params.toString();
+        return params.toString();
+    }
+
+    // An automatic refresh does not supersede a request for the same filters that is still pending, otherwise a list
+    // that takes longer than the refresh interval to load would never be shown
+    function pollTraces() {
+        if (pendingListQuery !== null && pendingListQuery === listQuery()) {
+            return;
+        }
+        loadTraces();
+    }
+
+    function loadTraces() {
+        var query = listQuery();
         var generation = ++listGeneration;
+        pendingListQuery = query;
         return getJson(base + '/traces' + (query ? '?' + query : '')).then(function (data) {
             if (generation === listGeneration) {
+                pendingListQuery = null;
                 renderRows(data);
             }
         }).catch(function (error) {
             if (generation !== listGeneration) {
                 return;
             }
+            pendingListQuery = null;
             rows.innerHTML = '<tr><td class="cp-data-table-empty-cell" colspan="7">Unable to load traces: ' + esc(error.message) + '</td></tr>';
         });
     }
@@ -374,6 +392,7 @@
 
     function showTrace(traceId) {
         listGeneration++;
+        pendingListQuery = null;
         currentTrace = null;
         listView.hidden = true;
         traceView.hidden = false;
@@ -453,7 +472,7 @@
         clearInterval(refreshTimer);
         refreshTimer = on ? setInterval(function () {
             if (!listView.hidden && !document.hidden) {
-                loadTraces();
+                pollTraces();
             }
         }, 5000) : null;
     });

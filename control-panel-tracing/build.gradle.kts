@@ -35,6 +35,7 @@ dependencies {
     inspectorApi(libs.micronaut.tracing.opentelemetry.inspector)
     testImplementation(files(inspectorApiJar))
     testImplementation(projects.micronautControlPanelUi)
+    testImplementation(libs.playwright)
     testImplementation(mn.micronaut.http.server.netty)
     testImplementation(mn.micronaut.http.client)
     testImplementation(mnSerde.micronaut.serde.jackson)
@@ -43,6 +44,17 @@ dependencies {
     testRuntimeOnly(mn.snakeyaml)
     testRuntimeOnly(mn.micronaut.management)
     testAnnotationProcessor(mn.micronaut.inject.java)
+}
+
+// The detail view JavaScript is tested in headless Chromium
+val playwrightInstall by tasks.registering(JavaExec::class) {
+    mainClass.set("com.microsoft.playwright.CLI")
+    classpath = sourceSets.test.get().runtimeClasspath
+    args("install", "--with-deps", "chromium")
+}
+
+tasks.named<Test>("test") {
+    dependsOn(playwrightInstall)
 }
 
 micronautBuild {
