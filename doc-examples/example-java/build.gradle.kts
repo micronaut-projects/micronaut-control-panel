@@ -91,8 +91,3 @@ sourceSets {
 testlogger {
     showStandardStreams = true
 }
-
-repositories {
-    mavenCentral()
-    maven("https://packages.confluent.io/maven/")
-}

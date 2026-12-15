@@ -68,6 +68,7 @@ dependencyResolutionManagement {
             name = providers.gradleProperty("mavenCentralMirrorName").get()
             url = uri(providers.gradleProperty("mavenCentralMirrorUrl").get())
         }
+        maven("https://packages.confluent.io/maven/")
         mavenCentral()
     }
 }
