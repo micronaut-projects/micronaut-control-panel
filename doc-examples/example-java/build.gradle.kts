@@ -5,6 +5,16 @@ plugins {
     id("com.github.davidmc24.gradle.plugin.avro") version "1.9.1"
 }
 
+// Gradle uses this project's repository list in place of the one in settings.
+repositories {
+    maven {
+        name = providers.gradleProperty("mavenCentralMirrorName").get()
+        url = uri(providers.gradleProperty("mavenCentralMirrorUrl").get())
+    }
+    mavenCentral()
+    maven("https://packages.confluent.io/maven/")
+}
+
 dependencies {
     annotationProcessor(mnSerde.micronaut.serde.processor)
     annotationProcessor(mnData.micronaut.data.processor)
