@@ -119,6 +119,8 @@
         
         <div class="toc-item" style="margin-left:10px" id="toc-item-oracleCloud"><a href="#oracleCloud"><strong>4.12</strong><span>Oracle Cloud</span></a></div>
         
+        <div class="toc-item" style="margin-left:10px" id="toc-item-testing"><a href="#testing"><strong>4.13</strong><span>Testing</span></a></div>
+        
         <div class="toc-item" style="margin-left:0px" id="toc-item-custom"><a href="#custom"><strong>5</strong><span>Creating Custom Control Panels</span></a></div>
         
         <div class="toc-item" style="margin-left:0px" id="toc-item-repository"><a href="#repository"><strong>6</strong><span>Repository</span></a></div>
@@ -4471,6 +4473,296 @@ enabled = false</code></pre>
 </div>
 </div>
 </div>
+</div>
+</div>
+</div>
+
+<h2 id="testing"><a class="anchor" href="#testing"></a>4.13 Testing</h2>
+
+<div class='contribute-btn'>
+    <button type='button' class='btn btn-default' onclick='window.location.href="https://github.com/micronaut-projects/micronaut-control-panel/edit/2.3.x/src/main/docs/guide/controlPanels/testing.adoc"'>
+        <i class='fa fa-pencil-square-o'></i> Improve this doc
+    </button>
+</div>
+
+
+<div class="paragraph">
+<p>The Testing category holds the Continuous Testing panel. Continuous testing runs the project&#8217;s tests in a process of its own, beside an application started in development mode: it compiles every change and runs the tests the change can affect, and serves a live HTML report of the latest result of every test.</p>
+</div>
+<div class="paragraph">
+<p>To add the Testing category, add the following dependency:</p>
+</div>
+<div class="paragraph">
+<p>        <div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-kotlin hljs" data-lang="gradle">developmentOnly(<span class="hljs-string">"io.micronaut.controlpanel:micronaut-control-panel-testing")</span></code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-xml hljs" data-lang="maven">&lt;dependency&gt;
+    &lt;groupId&gt;io.micronaut.controlpanel&lt;/groupId&gt;
+    &lt;artifactId&gt;micronaut-control-panel-testing&lt;/artifactId&gt;
+    &lt;scope&gt;provided&lt;/scope&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title"></div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="pyronaut">[tool.pyronaut.dependencies]
+build = [
+    <span class="hljs-string">"io.micronaut.controlpanel:micronaut-control-panel-testing"</span>,
+]</code></pre>
+</div>
+</div>
+</p>
+</div>
+<div class="paragraph">
+<p>The panel is only shown in development mode, when <code>micronaut.dev.enabled</code> is <code>true</code>, as it is for an application started with <code>./gradlew mnDev</code>, <code>mvn mn:dev</code> or Pyronaut&#8217;s development mode.</p>
+</div>
+<div class="sect1">
+<h2 id="_continuous_testing">Continuous Testing</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>When continuous testing is not running, the panel tells how to start it in a separate terminal, in the project directory, with the command of the project&#8217;s build tool first:</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 66.6667%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Build tool</th>
+<th class="tableblock halign-left valign-top">Command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Gradle</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>./gradlew mnTest</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Maven</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>mvn mn:test</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Pyronaut</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>pyronaut test -t</code></p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>When it runs, the panel links to its live report, and shows:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>whether a test run is in progress;</p>
+</li>
+<li>
+<p>the result of the last run: the tests that passed, failed, errored and were skipped;</p>
+</li>
+<li>
+<p>a change that does not compile;</p>
+</li>
+<li>
+<p>the failing tests, with the first line of their failure message;</p>
+</li>
+<li>
+<p>the recent runs.</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>When continuous testing has stopped, the panel shows the results of the last report it wrote.</p>
+</div>
+<div class="sect2">
+<h3 id="_how_the_panel_finds_continuous_testing">How the panel finds continuous testing</h3>
+<div class="paragraph">
+<p>Continuous testing writes its report, <code>index.html</code> and <code>state.json</code>, to its report directory whenever a run starts or finishes. The panel reads <code>state.json</code> from the first of these directories that holds one:</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p><code>micronaut.control-panel.panels.continuous-testing.report-directory</code>;</p>
+</li>
+<li>
+<p><code>micronaut.dev.test.html-report</code>, when the application has it;</p>
+</li>
+<li>
+<p>the directory with the latest report among those the build plugins use: <code>build/reports/tests/mnTest</code> (Gradle), <code>target/micronaut-dev/test-report</code> (Maven), <code>__pyronaut__/reports/tests</code> (Pyronaut) and <code>build/micronaut-dev/test-report</code>.</p>
+</li>
+</ol>
+</div>
+<div class="paragraph">
+<p>Relative directories resolve against the project directory, by default the working directory of the application.</p>
+</div>
+<div class="paragraph">
+<p>Continuous testing runs when its LiveReload server serves the report of the project, by default at <code><a href="http://localhost:35729/tests/" class="bare">http://localhost:35729/tests/</a></code>, or at the path <code>micronaut.dev.test.html-report-path</code> names. A report that names the process that writes it, by its id, <code>pid</code>, and the instant it started, <code>pidStartedAt</code>, is running as long as that process is alive. Once that process has exited, the panel looks for a newer run at the address the report names and at the configured or default one, and shows the report a newer run of the project serves there.</p>
+</div>
+<div class="paragraph">
+<p>A report written without a live server, as when the application&#8217;s own LiveReload server holds the port, does not tell whether continuous testing still runs: the panel then says that it may be running, shows the results of that report, and still tells how to start it. Give continuous testing a LiveReload port of its own, and set <code>live-reload-port</code> or <code>report-url</code> to it, to follow it live. The panel says the same of a live report that does not name its project, as an older one does, since it may be the report of another project on the same port.</p>
+</div>
+<div class="paragraph">
+<p>The panel only connects to and links to HTTP addresses of the loopback interface.</p>
+</div>
+<div class="openblock">
+<div class="content">
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-properties hljs" data-lang="properties">micronaut.control-panel.panels.continuous-testing.report-directory=build/reports/tests/mnTest
+micronaut.control-panel.panels.continuous-testing.report-url=http://localhost:35730/tests/
+micronaut.control-panel.panels.continuous-testing.live-reload-port=35729
+micronaut.control-panel.panels.continuous-testing.probe-timeout=500ms
+micronaut.control-panel.panels.continuous-testing.max-failures=50</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">micronaut:
+  control-panel:
+    panels:
+      continuous-testing:
+        report-directory: build/reports/tests/mnTest
+        report-url: http://localhost:35730/tests/
+        live-reload-port: 35729
+        probe-timeout: 500ms
+        max-failures: 50</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-toml hljs" data-lang="toml">[micronaut.control-panel.panels.continuous-testing]
+report-directory = "build/reports/tests/mnTest"
+report-url = "http://localhost:35730/tests/"
+live-reload-port = 35729
+probe-timeout = "500ms"
+max-failures = 50</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-groovy-config hljs" data-lang="groovy-config">micronaut {
+  controlPanel {
+    panels {
+      continuousTesting {
+        reportDirectory = "build/reports/tests/mnTest"
+        reportUrl = "http://localhost:35730/tests/"
+        liveReloadPort = 35729
+        probeTimeout = "500ms"
+        maxFailures = 50
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-hocon hljs" data-lang="hocon">{
+  micronaut {
+    control-panel {
+      panels {
+        continuous-testing {
+          report-directory = "build/reports/tests/mnTest"
+          report-url = "http://localhost:35730/tests/"
+          live-reload-port = 35729
+          probe-timeout = "500ms"
+          max-failures = 50
+        }
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json-config hljs" data-lang="json-config">{
+  "micronaut": {
+    "control-panel": {
+      "panels": {
+        "continuous-testing": {
+          "report-directory": "build/reports/tests/mnTest",
+          "report-url": "http://localhost:35730/tests/",
+          "live-reload-port": 35729,
+          "probe-timeout": "500ms",
+          "max-failures": 50
+        }
+      }
+    }
+  }
+}</code></pre>
+</div>
+</div>
+</div>
+</div>
+<a id="io.micronaut.controlpanel.panels.testing.ContinuousTestingConfiguration" href="#io.micronaut.controlpanel.panels.testing.ContinuousTestingConfiguration">&#128279;</a>
+<table class="tableblock frame-all grid-all stretch">
+<caption class="title">Table 1. Configuration Properties for <a href="../api/io/micronaut/controlpanel/panels/testing/ContinuousTestingConfiguration.html">ContinuousTestingConfiguration</a></caption>
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 25%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Property</th>
+<th class="tableblock halign-left valign-top">Type</th>
+<th class="tableblock halign-left valign-top">Description</th>
+<th class="tableblock halign-left valign-top">Default value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.control-panel.panels.continuous-testing.project-directory</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.String</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The project directory the report directories resolve against. Defaults to the working
+                         directory of the application, the project directory in development mode.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.control-panel.panels.continuous-testing.report-directory</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.String</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The directory continuous testing writes its HTML report to, the value of
+                        {@code micronaut.dev.test.html-report} of the continuous testing process. Defaults to
+                        {@code micronaut.dev.test.html-report} when the application has it, then to the directories
+                        the build plugins use.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.control-panel.panels.continuous-testing.report-url</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.String</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The address the LiveReload server of the continuous testing process serves the report at. Defaults
+                  to the address the report names, then to {@code <a href="http://localhost:&lt;live-reload-port&gt;}" class="bare">http://localhost:&lt;live-reload-port&gt;}</a> and
+                  {@code micronaut.dev.test.html-report-path}, by default {@code /tests/}.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.control-panel.panels.continuous-testing.live-reload-port</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">int</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The port of the LiveReload server of the continuous testing process. Default: 35729.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">35729</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.control-panel.panels.continuous-testing.probe-timeout</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.time.Duration</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">How long to wait for the LiveReload server when checking whether it serves the report.
+                     Default: 500ms.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">500ms</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.control-panel.panels.continuous-testing.max-failures</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">int</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">How many failed tests the panel lists. Default: 50.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">50</p></td>
+</tr>
+</tbody>
+</table>
 </div>
 </div>
 </div>

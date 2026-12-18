@@ -380,6 +380,73 @@
 </table>
 <div style="page-break-after: always;"></div>
 </div>
+<div class="sect2">
+<h3 id="_micronaut_control_panel_testing_config_properties">Micronaut Control Panel Testing Config Properties</h3>
+<a id="io.micronaut.controlpanel.panels.testing.ContinuousTestingConfiguration" href="#io.micronaut.controlpanel.panels.testing.ContinuousTestingConfiguration">&#128279;</a>
+<table class="tableblock frame-all grid-all stretch">
+<caption class="title">Table 8. Configuration Properties for <a href="../api/io/micronaut/controlpanel/panels/testing/ContinuousTestingConfiguration.html">ContinuousTestingConfiguration</a></caption>
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 25%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Property</th>
+<th class="tableblock halign-left valign-top">Type</th>
+<th class="tableblock halign-left valign-top">Description</th>
+<th class="tableblock halign-left valign-top">Default value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.control-panel.panels.continuous-testing.project-directory</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.String</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The project directory the report directories resolve against. Defaults to the working
+                         directory of the application, the project directory in development mode.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.control-panel.panels.continuous-testing.report-directory</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.String</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The directory continuous testing writes its HTML report to, the value of
+                        {@code micronaut.dev.test.html-report} of the continuous testing process. Defaults to
+                        {@code micronaut.dev.test.html-report} when the application has it, then to the directories
+                        the build plugins use.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.control-panel.panels.continuous-testing.report-url</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.lang.String</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The address the LiveReload server of the continuous testing process serves the report at. Defaults
+                  to the address the report names, then to {@code <a href="http://localhost:&lt;live-reload-port&gt;}" class="bare">http://localhost:&lt;live-reload-port&gt;}</a> and
+                  {@code micronaut.dev.test.html-report-path}, by default {@code /tests/}.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.control-panel.panels.continuous-testing.live-reload-port</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">int</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">The port of the LiveReload server of the continuous testing process. Default: 35729.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">35729</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.control-panel.panels.continuous-testing.probe-timeout</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">java.time.Duration</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">How long to wait for the LiveReload server when checking whether it serves the report.
+                     Default: 500ms.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">500ms</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.control-panel.panels.continuous-testing.max-failures</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">int</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">How many failed tests the panel lists. Default: 50.</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">50</p></td>
+</tr>
+</tbody>
+</table>
+<div style="page-break-after: always;"></div>
+</div>
         </div>
     </div>
 </body>
