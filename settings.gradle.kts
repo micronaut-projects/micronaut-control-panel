@@ -31,6 +31,7 @@ include("control-panel-langchain4j")
 include("control-panel-pulsar")
 include("control-panel-rabbitmq")
 include("control-panel-oracle-cloud")
+include("control-panel-testing")
 
 include("doc-examples:example-java")
 include("test-suite-thymeleaf")

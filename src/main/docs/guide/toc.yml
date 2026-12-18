@@ -15,6 +15,7 @@ controlPanels:
   pulsar: Pulsar
   rabbitmq: RabbitMQ
   oracleCloud: Oracle Cloud
+  testing: Testing
 
 custom: Creating Custom Control Panels
 repository: Repository
