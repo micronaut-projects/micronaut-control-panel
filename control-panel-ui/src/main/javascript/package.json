@@ -10,7 +10,7 @@
     "@marimo-team/codemirror-sql": "^0.3.0"
   },
   "devDependencies": {
-    "rollup": "~4.64.0",
+    "rollup": "~4.71.0",
     "@rollup/plugin-node-resolve": "^16.0.0",
     "@rollup/plugin-commonjs": "^29.0.0"
   },
