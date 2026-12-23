@@ -38,6 +38,7 @@ include("test-suite-thymeleaf")
 include("doc-examples:example-kotlin")
 include("doc-examples:example-groovy")
 include("doc-examples:example-python")
+include("doc-examples:example-scala")
 
 // May be a no-op or deprecated depending on Gradle version; kept to preserve behavior from Groovy DSL
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
