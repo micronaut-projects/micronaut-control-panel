@@ -17,6 +17,7 @@ export class Body {
 export class MyApplicationControlPanel extends AbstractControlPanel<Body> { // <1>
 
     constructor(@Named(NAME) configuration: ControlPanelConfiguration) {
+        // the value of NAME: super(...) of a Java class takes parameters and literals only
         super("my-application", configuration); // <3>
     }
 
