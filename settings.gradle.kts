@@ -12,7 +12,7 @@ pluginManagement {
 }
 
 plugins {
-    id("io.micronaut.build.shared.settings") version "8.2.10"
+    id("io.micronaut.build.shared.settings") version "8.4.0"
 }
 
 rootProject.name = "control-panel-parent"
@@ -71,5 +71,19 @@ dependencyResolutionManagement {
             url = uri(providers.gradleProperty("mavenCentralMirrorUrl").get())
         }
         mavenCentral()
+        // Node.js for the user interface, as the Node Gradle plugin declares it
+        ivy {
+            name = "Node.js"
+            url = uri("https://nodejs.org/dist")
+            patternLayout {
+                artifact("v[revision]/[artifact](-v[revision]-[classifier]).[ext]")
+            }
+            metadataSources {
+                artifact()
+            }
+            content {
+                includeModule("org.nodejs", "node")
+            }
+        }
     }
 }
