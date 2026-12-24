@@ -1,4 +1,4 @@
-// Shared setup of the doc-examples/example-{kotlin,groovy,python} projects backing the snippet:: macros of the user
+// Shared setup of the doc-examples/example-{kotlin,groovy,python,typescript} projects backing the snippet:: macros of the user
 // guide with `project-base="doc-examples/example"`. They only hold the documented control panel and its test, unlike the
 // full example-java application.
 plugins {
