@@ -38,13 +38,16 @@ micronaut-rabbitmq = "5.1.0"
 micronaut-flyway = "8.1.1"
 micronaut-oraclecloud = "6.1.2"
 kotlin-gradle-plugin = "2.4.21"
-micronaut-shared-settings = "8.1.5"
+micronaut-shared-settings = "8.4.0"
 playwright = "1.64.0"
 shadow-plugin = "9.6.1"
 test-logger-plugin = "4.0.0"
 gradle-node-plugin = "7.1.0"
 avro = "1.12.2"
 avro-serde = "8.3.2"
+micronaut-scala = "1.0.0-M3"
+# The compiler plugin of Micronaut Scala is published once per Scala version, so this must be a version it supports
+scala = "3.9.0"
 
 [libraries]
 micronaut-openapi = { module = "io.micronaut.openapi:micronaut-openapi-bom", version.ref = "micronaut-openapi" }
@@ -70,6 +73,8 @@ micronaut-flyway = { module = "io.micronaut.flyway:micronaut-flyway-bom", versio
 micronaut-oraclecloud = { module = "io.micronaut.oraclecloud:micronaut-oraclecloud-bom", version.ref = "micronaut-oraclecloud" }
 avro = { module = "org.apache.avro:avro", version.ref = "avro" }
 avro-serde = { module = "io.confluent:kafka-streams-avro-serde", version.ref = "avro-serde" }
+micronaut-runtime-scala = { module = "io.micronaut.scala:micronaut-runtime-scala", version.ref = "micronaut-scala" }
+scala3-library = { module = "org.scala-lang:scala3-library_3", version.ref = "scala" }
 
 playwright = { module = "com.microsoft.playwright:playwright", version.ref = "playwright"}
 
