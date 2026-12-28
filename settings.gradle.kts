@@ -2,13 +2,17 @@ import io.micronaut.build.MicronautBuildSettingsExtension
 
 pluginManagement {
     repositories {
+        maven {
+            name = providers.gradleProperty("mavenCentralMirrorName").get()
+            url = uri(providers.gradleProperty("mavenCentralMirrorUrl").get())
+        }
         gradlePluginPortal()
         mavenCentral()
     }
 }
 
 plugins {
-    id("io.micronaut.build.shared.settings") version "8.1.5"
+    id("io.micronaut.build.shared.settings") version "8.2.10"
 }
 
 rootProject.name = "control-panel-parent"
@@ -27,6 +31,7 @@ include("control-panel-langchain4j")
 include("control-panel-pulsar")
 include("control-panel-rabbitmq")
 include("control-panel-oracle-cloud")
+include("control-panel-testing")
 
 include("doc-examples:example-java")
 include("test-suite-thymeleaf")
@@ -56,4 +61,14 @@ configure<MicronautBuildSettingsExtension> {
     importMicronautCatalog("micronaut-rabbitmq")
     importMicronautCatalog("micronaut-flyway")
     importMicronautCatalog("micronaut-oraclecloud")
+}
+
+dependencyResolutionManagement {
+    repositories {
+        maven {
+            name = providers.gradleProperty("mavenCentralMirrorName").get()
+            url = uri(providers.gradleProperty("mavenCentralMirrorUrl").get())
+        }
+        mavenCentral()
+    }
 }
