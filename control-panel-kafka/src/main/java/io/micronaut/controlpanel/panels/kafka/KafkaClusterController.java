@@ -113,7 +113,7 @@ public final class KafkaClusterController {
         return service.consumerGroups();
     }
 
-    @Get("/consumer-groups/{groupId}")
+    @Get("/consumer-groups/{groupId:.+}")
     public Section<ConsumerGroupDetail> consumerGroup(String groupId) {
         return service.consumerGroup(groupId);
     }
@@ -143,7 +143,7 @@ public final class KafkaClusterController {
         return service.schemaRegistry();
     }
 
-    @Get("/schema-registry/subjects/{subject}{?version}")
+    @Get("/schema-registry/subjects/{subject:.+}{?version}")
     public Section<SchemaVersionDetail> schemaRegistrySubject(String subject,
                                                               @QueryValue(defaultValue = "1") int version) {
         return service.schemaRegistrySubject(subject, version);

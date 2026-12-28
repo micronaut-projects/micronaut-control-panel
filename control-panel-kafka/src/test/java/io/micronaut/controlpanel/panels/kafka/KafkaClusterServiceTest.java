@@ -15,6 +15,7 @@
  */
 package io.micronaut.controlpanel.panels.kafka;
 
+import io.micronaut.http.uri.UriMatchTemplate;
 import io.micronaut.configuration.kafka.ConsumerRegistry;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.controlpanel.core.config.ControlPanelConfiguration;
@@ -1248,6 +1249,15 @@ final class KafkaClusterServiceTest {
                 assertTrue(method.isAnnotationPresent(Post.class), method.getName());
             }
         }
+    }
+
+    @Test
+    void routesOfNamesWithSlashesMatchTheirEncodedForm() throws NoSuchMethodException {
+        String group = KafkaClusterController.class.getMethod("consumerGroup", String.class).getAnnotation(Get.class).value();
+        String subject = KafkaClusterController.class.getMethod("schemaRegistrySubject", String.class, int.class).getAnnotation(Get.class).value();
+
+        assertTrue(UriMatchTemplate.of(group).match("/consumer-groups/team%2Forders").isPresent());
+        assertTrue(UriMatchTemplate.of(subject).match("/schema-registry/subjects/team%2Forders-value").isPresent());
     }
 
     @Test
