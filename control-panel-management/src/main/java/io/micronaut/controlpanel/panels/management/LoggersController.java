@@ -65,7 +65,7 @@ public final class LoggersController {
      * @param request the requested level
      * @return HTTP 204 No Content if successful, HTTP 400 Bad Request for invalid input
      */
-    @Post(value = "/{logger}", consumes = MediaType.APPLICATION_JSON)
+    @Post(value = "/{logger:.+}", consumes = MediaType.APPLICATION_JSON)
     public HttpResponse<Map<String, String>> configure(String logger, @Body ConfigureLoggerRequest request) {
         if (isBlank(logger)) {
             return badRequest("Logger name must not be blank");
