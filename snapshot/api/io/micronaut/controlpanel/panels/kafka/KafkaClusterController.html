@@ -318,7 +318,7 @@ loadScripts(document, 'script');</script>
 <section class="detail" id="consumerGroup(java.lang.String)">
 <h3>consumerGroup</h3>
 <div class="horizontal-scroll">
-<div class="member-signature"><span class="annotations">@Get("/consumer-groups/{groupId}")
+<div class="member-signature"><span class="annotations">@Get("/consumer-groups/{groupId:.+}")
 </span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="KafkaClusterResponse.Section.html" title="class in io.micronaut.controlpanel.panels.kafka">KafkaClusterResponse.Section</a>&lt;<a href="KafkaClusterResponse.ConsumerGroupDetail.html" title="class in io.micronaut.controlpanel.panels.kafka">KafkaClusterResponse.ConsumerGroupDetail</a>&gt;</span>&nbsp;<span class="element-name">consumerGroup</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;groupId)</span></div>
 </div>
 </section>
@@ -374,7 +374,7 @@ loadScripts(document, 'script');</script>
 <section class="detail" id="schemaRegistrySubject(java.lang.String,int)">
 <h3>schemaRegistrySubject</h3>
 <div class="horizontal-scroll">
-<div class="member-signature"><span class="annotations">@Get("/schema-registry/subjects/{subject}{?version}")
+<div class="member-signature"><span class="annotations">@Get("/schema-registry/subjects/{subject:.+}{?version}")
 </span><span class="modifiers">public</span>&nbsp;<span class="return-type"><a href="KafkaClusterResponse.Section.html" title="class in io.micronaut.controlpanel.panels.kafka">KafkaClusterResponse.Section</a>&lt;<a href="KafkaClusterResponse.SchemaVersionDetail.html" title="class in io.micronaut.controlpanel.panels.kafka">KafkaClusterResponse.SchemaVersionDetail</a>&gt;</span>&nbsp;<span class="element-name">schemaRegistrySubject</span><wbr><span class="parameters">(<a href="https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/lang/String.html" title="class or interface in java.lang" class="external-link">String</a>&nbsp;subject,
  @QueryValue(defaultValue="1")
  int&nbsp;version)</span></div>
