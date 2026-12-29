@@ -8,6 +8,8 @@ val generatedResourcesDir = layout.buildDirectory.dir("generated/node-resources"
 
 node {
     download = true
+    // A repository of the project would replace those of the settings, which declare the one for Node.js
+    distBaseUrl = null
     nodeProjectDir = jsDir
 }
 
