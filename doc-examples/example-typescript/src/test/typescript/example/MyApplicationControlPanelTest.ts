@@ -37,7 +37,7 @@ export class MyApplicationControlPanelTest {
     @Test
     async itsViewsReadTheBody(): Promise<void> {
         const list = (await this.client.retrieve("/control-panel/categories/my-application"))!;
-        Assertions.assertTrue(list.includes("My Application Control Panel"), list);
+        Assertions.assertTrue(list.includes("This is the body of the application-provided control panel"), list);
 
         const detail = (await this.client.retrieve("/control-panel/my-application"))!;
         Assertions.assertTrue(detail.includes(TEXT), detail);
